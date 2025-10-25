@@ -12,10 +12,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
+import re
 import shlex
 from typing import Any
 
 from . import register
+
+
+RANGE_REGEX = re.compile(r'(\d+)(?:-(\d+))?')
 
 
 @dataclass
@@ -27,6 +31,7 @@ class ReadFile:
             "type": "object",
             "properties": {
                 "path": {"type": "string", "description": "Path to the file to read"},
+                "ranges": {"type": "list[string]", "description": "Line ranges in the file to read. For example: [\"1\", \"4-5\"]."},
             },
             "required": ["path"],
             "additionalProperties": False,
@@ -35,16 +40,38 @@ class ReadFile:
 
     def __call__(self, args: dict[str, Any], env: Any = None) -> dict[str, Any]:
         path_arg = str(args.get("path", ""))
+        ranges_arg = list(args.get("ranges", []))
+
+        try:
+            parsed_ranges = self.parse_ranges(ranges_arg)
+        except Exception as e:  # pragma: no cover - generic safety net
+            return {"output": f"Invalid 'ranges': {e}", "returncode": 1}
+
         # If an environment is provided, run inside it so reads happen in the sandbox (e.g., /testbed)
         if env is not None:
             if not path_arg:
                 return {"output": "Missing 'path'", "returncode": 2}
-            cmd = f"cat -- {shlex.quote(path_arg)}"
+            if parsed_ranges:
+                sed_range_args = [f'-e {range}p' if isinstance(range, int) else f'-e {range[0]},{range[1]}p' for range in parsed_ranges]
+                cmd = f"sed -n {' '.join(sed_range_args)} -- {shlex.quote(path_arg)}"
+            else:
+                cmd = f"cat -- {shlex.quote(path_arg)}"
             return env.execute(cmd)
         # Fallback: host filesystem read
         try:
             p = Path(path_arg).expanduser().resolve()
             content = p.read_text(encoding="utf-8", errors="replace")
+            if parsed_ranges:
+                lines = content.splitlines()
+                filtered_lines: list[str] = []
+                for range in parsed_ranges:
+                    if isinstance(range, int):
+                        filtered_lines.append(lines[range - 1])
+                    else:
+                        if not (1 <= range[0] <= len(lines) and range[0] <= range[1] <= len(lines)):
+                            raise IndexError
+                        filtered_lines.extend(lines[range[0] - 1:range[1]])
+                content = '\n'.join(filtered_lines)
             return {"output": content, "returncode": 0}
         except FileNotFoundError:
             return {"output": f"File not found: {path_arg}", "returncode": 2}
@@ -52,8 +79,23 @@ class ReadFile:
             return {"output": f"Is a directory: {path_arg}", "returncode": 21}
         except PermissionError:
             return {"output": f"Permission denied: {path_arg}", "returncode": 13}
+        except IndexError:
+            return {"output": f"Invalid 'ranges': A range is out of bounds for file line length", "returncode": 1}
         except Exception as e:  # pragma: no cover - generic safety net
             return {"output": f"Error reading file: {e}", "returncode": 1}
+    
+    @staticmethod
+    def parse_ranges(ranges_arg: list[str]):
+        parsed_ranges: list[int | tuple[int, int]] = []
+        for range in ranges_arg:
+            match = RANGE_REGEX.fullmatch(str(range))
+            if not match:
+                raise Exception(f'Invalid range {range}')
+            if not match.group(2):
+                parsed_ranges.append(int(match.group(1)))
+            else:
+                parsed_ranges.append((int(match.group(1)), int(match.group(2))))
+        return parsed_ranges
         
 
 @dataclass

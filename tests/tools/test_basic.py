@@ -99,3 +99,67 @@ def test_read_write_without_permission(tmp_path: Path):
     res_r = read({"path": str(target)})
     assert res_r["returncode"] == 13
     assert "permission denied" in res_r["output"].lower()
+
+
+@pytest.mark.parametrize("ranges", [
+    ["5"],
+    ["5-6"],
+    ["5", "5-6", "4-6", "6-6"],
+])
+def test_read_with_ranges(tmp_path: Path, ranges: list[str]):
+    # Import registers tools into REGISTRY
+    from minisweagent.tools import REGISTRY
+    import minisweagent.tools.basic  # noqa: F401
+
+    write = REGISTRY["write_file"]
+    read = REGISTRY["read_file"]
+
+    target = tmp_path / "example.txt"
+
+    lines = ['line 1', 'line 2', 'line 3', 'line 4', 'line 5', 'line 6']
+    content = '\n'.join(lines)
+    expected = '\n'.join([
+        line for range in minisweagent.tools.basic.ReadFile.parse_ranges(ranges)
+        for line in ([lines[range - 1]] if isinstance(range, int) else lines[range[0] - 1:range[1]])
+    ])
+
+    res_w = write({"path": str(target), "content": content})
+    assert res_w["returncode"] == 0
+
+    # Read
+    res_r = read({"path": str(target), "ranges": ranges})
+    assert res_r["returncode"] == 0
+    assert res_r["output"] == expected
+
+
+@pytest.mark.parametrize("ranges", [
+    ["-1"],
+    ["7"],
+    ["0-0"],
+    ["6-5"],
+    ["NaN"],
+    ["NaN-NaN"],
+    ["-1-0"],
+    ["5", "6-7"],
+    ["12-13"],
+])
+def test_read_with_invalid_ranges(tmp_path: Path, ranges: list[str]):
+    # Import registers tools into REGISTRY
+    from minisweagent.tools import REGISTRY
+    import minisweagent.tools.basic  # noqa: F401
+
+    write = REGISTRY["write_file"]
+    read = REGISTRY["read_file"]
+
+    target = tmp_path / "example.txt"
+
+    lines = ['line 1', 'line 2', 'line 3', 'line 4', 'line 5', 'line 6']
+    content = '\n'.join(lines)
+
+    res_w = write({"path": str(target), "content": content})
+    assert res_w["returncode"] == 0
+
+    # Read
+    res_r = read({"path": str(target), "ranges": ranges})
+    assert res_r["returncode"] == 1
+    assert "invalid 'ranges'" in res_r["output"].lower()
