@@ -13,6 +13,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 import shlex
+from typing import Any
 
 from . import register
 
@@ -21,7 +22,7 @@ from . import register
 class ReadFile:
     name: str = "read_file"
     description: str = "Read a UTF-8 text file."
-    parameters: dict = field(
+    parameters: dict[str, Any] = field(
         default_factory=lambda: {
             "type": "object",
             "properties": {
@@ -32,7 +33,7 @@ class ReadFile:
         }
     )
 
-    def __call__(self, args: dict, env=None) -> dict:
+    def __call__(self, args: dict[str, Any], env: Any = None) -> dict[str, Any]:
         path_arg = str(args.get("path", ""))
         # If an environment is provided, run inside it so reads happen in the sandbox (e.g., /testbed)
         if env is not None:
@@ -53,6 +54,50 @@ class ReadFile:
             return {"output": f"Permission denied: {path_arg}", "returncode": 13}
         except Exception as e:  # pragma: no cover - generic safety net
             return {"output": f"Error reading file: {e}", "returncode": 1}
+        
+
+@dataclass
+class WriteFile:
+    name: str = "write_file"
+    description: str = "Write to a UTF-8 text file. If the file already exists, it is overwritten. Parent directories are created as needed."
+    parameters: dict[str, Any] = field(
+        default_factory=lambda: {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "Path to the file to write to"},
+                "content": {"type": "string", "description": "Content to write to the file"},
+            },
+            "required": ["path", "content"],
+            "additionalProperties": False,
+        }
+    )
+
+    def __call__(self, args: dict[str, Any], env: Any = None) -> dict[str, Any]:
+        path_arg = str(args.get("path", ""))
+        content_arg = str(args.get("content", ""))
+        # If an environment is provided, run inside it so reads happen in the sandbox (e.g., /testbed)
+        if env is not None:
+            if not path_arg:
+                return {"output": "Missing 'path'", "returncode": 2}
+            if not content_arg:
+                return {"output": "Missing 'content'", "returncode": 2}
+            cmd = f"echo {shlex.quote(content_arg)} > {shlex.quote(path_arg)}"
+            return env.execute(cmd)
+        # Fallback: host filesystem read
+        try:
+            p = Path(path_arg).expanduser().resolve()
+            p.parent.mkdir(parents=True, exist_ok=True)
+            chars_written = p.write_text(content_arg, encoding="utf-8", errors="replace")
+            if chars_written != len(content_arg):
+                raise Exception(f'{chars_written} characters written instead of {len(content_arg)}')
+            return {"output": content_arg, "returncode": 0}
+        except IsADirectoryError:
+            return {"output": f"Is a directory: {path_arg}", "returncode": 21}
+        except PermissionError:
+            return {"output": f"Permission denied: {path_arg}", "returncode": 13}
+        except Exception as e:  # pragma: no cover - generic safety net
+            return {"output": f"Error writing file: {e}", "returncode": 1}
 
 # Register defaults on import for convenience
 register(ReadFile())
+register(WriteFile())
