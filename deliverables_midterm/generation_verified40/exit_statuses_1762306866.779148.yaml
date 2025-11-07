@@ -1,7 +1,4 @@
 instances_by_exit_status:
-    LimitsExceeded:
-    - django__django-14017
-    - django__django-15280
     Submitted:
     - django__django-10880
     - django__django-11095
@@ -21,7 +18,6 @@ instances_by_exit_status:
     - django__django-15987
     - django__django-16136
     - django__django-16560
-    - django__django-16661
     - matplotlib__matplotlib-20826
     - matplotlib__matplotlib-23299
     - matplotlib__matplotlib-24870
@@ -41,3 +37,6 @@ instances_by_exit_status:
     - sympy__sympy-15017
     - sympy__sympy-17139
     - sympy__sympy-19346
+    - django__django-14017
+    - django__django-16661
+    - django__django-15280

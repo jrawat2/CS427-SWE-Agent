@@ -120,3 +120,27 @@
 2025-11-05 00:16:27,909 - minisweagent.environment - DEBUG - Starting container with command: docker run -d --name minisweagent-aa027a57 -w /testbed --rm docker.io/swebench/sweb.eval.x86_64.sympy_1776_sympy-19346:latest sleep 2h
 2025-11-05 00:16:31,208 - minisweagent.environment - INFO - Started container minisweagent-aa027a57 with ID 44bb385ff93d7a99904750f3c80c95b0715760bc76d904a984ea282868626e51
 2025-11-05 00:21:57,947 - minisweagent - INFO - Saved trajectory to 'generation_verified40/sympy__sympy-19346/sympy__sympy-19346.traj.json'
+2025-11-06 23:48:18,408 - minisweagent - INFO - Loading verified-40 instances (using split test)...
+2025-11-06 23:48:19,981 - minisweagent - INFO - Instance slice: 40 -> 1 instances
+2025-11-06 23:48:19,981 - minisweagent - INFO - Running on 1 instances...
+2025-11-06 23:48:21,026 - minisweagent.environment - DEBUG - Starting container with command: docker run -d --name minisweagent-b6c3bfaa -w /testbed --rm docker.io/swebench/sweb.eval.x86_64.django_1776_django-14017:latest sleep 2h
+2025-11-06 23:48:23,094 - minisweagent.environment - INFO - Started container minisweagent-b6c3bfaa with ID a390c2c9f7ec1489fb03f3e3fd68c2cf698a91dfdb432aac419f0be7f4512ee3
+2025-11-06 23:57:43,159 - minisweagent - INFO - Saved trajectory to 'generation_verified40_django__django-14017/django__django-14017/django__django-14017.traj.json'
+2025-11-07 09:21:06,674 - minisweagent - INFO - Loading verified-40 instances (using split test)...
+2025-11-07 09:21:08,776 - minisweagent - INFO - Instance slice: 40 -> 1 instances
+2025-11-07 09:21:08,776 - minisweagent - INFO - Running on 1 instances...
+2025-11-07 09:21:09,461 - minisweagent.environment - DEBUG - Starting container with command: docker run -d --name minisweagent-ece7f3ed -w /testbed --rm docker.io/swebench/sweb.eval.x86_64.django_1776_django-16661:latest sleep 2h
+2025-11-07 09:21:10,686 - minisweagent.environment - INFO - Started container minisweagent-ece7f3ed with ID d55d620e772bad5900896e28b66b69ad93bafc425ce8b2d5921767a030f9c476
+2025-11-07 09:25:29,916 - minisweagent - INFO - Saved trajectory to 'generation_verified40_django__django-16661/django__django-16661/django__django-16661.traj.json'
+2025-11-07 12:17:48,758 - minisweagent - INFO - Loading verified-40 instances (using split test)...
+2025-11-07 12:17:50,121 - minisweagent - INFO - Instance slice: 40 -> 1 instances
+2025-11-07 12:17:50,122 - minisweagent - INFO - Running on 1 instances...
+2025-11-07 12:17:50,764 - minisweagent.environment - DEBUG - Starting container with command: docker run -d --name minisweagent-58c33bde -w /testbed --rm docker.io/swebench/sweb.eval.x86_64.django_1776_django-15280:latest sleep 2h
+2025-11-07 12:17:51,975 - minisweagent.environment - INFO - Started container minisweagent-58c33bde with ID 4ec4cedf63c2b75782db91112129b0b576ef306d198fce566148a8a745e763af
+2025-11-07 12:23:31,668 - minisweagent - INFO - Saved trajectory to 'generation_verified40_django__django-15280/django__django-15280/django__django-15280.traj.json'
+2025-11-07 12:38:03,897 - minisweagent - INFO - Loading verified-40 instances (using split test)...
+2025-11-07 12:38:05,244 - minisweagent - INFO - Instance slice: 40 -> 1 instances
+2025-11-07 12:38:05,245 - minisweagent - INFO - Running on 1 instances...
+2025-11-07 12:38:05,868 - minisweagent.environment - DEBUG - Starting container with command: docker run -d --name minisweagent-269ab1b8 -w /testbed --rm docker.io/swebench/sweb.eval.x86_64.django_1776_django-15280:latest sleep 2h
+2025-11-07 12:38:05,980 - minisweagent.environment - INFO - Started container minisweagent-269ab1b8 with ID 356ee4f776ea3a2dc51dad69103ed89b04c29c7ffc2d56d438334361ff4726c6
+2025-11-07 12:41:33,822 - minisweagent - INFO - Saved trajectory to 'generation_verified40_django__django-15280_rerun/django__django-15280/django__django-15280.traj.json'
