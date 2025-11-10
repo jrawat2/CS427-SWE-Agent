@@ -140,6 +140,72 @@ class WriteFile:
         except Exception as e:  # pragma: no cover - generic safety net
             return {"output": f"Error writing file: {e}", "returncode": 1}
 
+@dataclass
+class SearchFileContent:
+    name: str = "search_file_content"
+    description: str = (
+        "Search for a keyword or regex pattern in a text file and show its surrounding context."
+    )
+    parameters: dict[str, Any] = field(
+        default_factory=lambda: {
+            "type": "object",
+            "properties": {
+                "path": {
+                    "type": "string",
+                    "description": "Path to the file to search",
+                },
+                "pattern": {
+                    "type": "string",
+                    "description": "Keyword or regex pattern to search for",
+                },
+                "context": {
+                    "type": "integer",
+                    "description": "Number of surrounding lines of context to show",
+                    "default": 2,
+                },
+            },
+            "required": ["path", "pattern"],
+            "additionalProperties": False,
+        }
+    )
+
+    def __call__(self, args: dict[str, Any], env: Any = None) -> dict[str, Any]:
+        path_arg = str(args.get("path", ""))
+        pattern = str(args.get("pattern", ""))
+        context = int(args.get("context", 2))
+
+        try:
+            p = Path(path_arg).expanduser().resolve()
+            if not p.exists():
+                return {"output": f"File not found: {path_arg}", "returncode": 2}
+
+            text = p.read_text(encoding="utf-8", errors="ignore")
+            lines = text.splitlines()
+
+            regex = re.compile(pattern)
+            results = []
+
+            for i, line in enumerate(lines):
+                if regex.search(line):
+                    start = max(0, i - context)
+                    end = min(len(lines), i + context + 1)
+                    snippet = "\n".join(
+                        f"{j+1}: {lines[j]}" for j in range(start, end)
+                    )
+                    results.append(f"--- Match at line {i+1} ---\n{snippet}\n")
+
+            if not results:
+                return {"output": f"No matches for pattern '{pattern}'.", "returncode": 0}
+
+            return {
+                "output": "\n".join(results[:10]),  # show only first 10 matches for readability
+                "returncode": 0,
+            }
+
+        except Exception as e:
+            return {"output": f"Error searching file: {e}", "returncode": 1}
+
 # Register defaults on import for convenience
 register(ReadFile())
 register(WriteFile())
+register(SearchFileContent())

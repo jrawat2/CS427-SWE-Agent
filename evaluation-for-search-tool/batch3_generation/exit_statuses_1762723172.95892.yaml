@@ -1,0 +1,5 @@
+instances_by_exit_status:
+    RateLimitError:
+    - django__django-16560
+    Submitted:
+    - django__django-15863

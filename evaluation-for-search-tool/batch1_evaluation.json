@@ -1,0 +1,38 @@
+{
+    "total_instances": 6,
+    "submitted_instances": 6,
+    "completed_instances": 5,
+    "resolved_instances": 0,
+    "unresolved_instances": 5,
+    "empty_patch_instances": 0,
+    "error_instances": 1,
+    "completed_ids": [
+        "django__django-11265",
+        "django__django-11333",
+        "django__django-15103",
+        "sphinx-doc__sphinx-8595",
+        "sympy__sympy-13852"
+    ],
+    "incomplete_ids": [],
+    "empty_patch_ids": [],
+    "submitted_ids": [
+        "django__django-11265",
+        "django__django-11333",
+        "django__django-15103",
+        "matplotlib__matplotlib-23299",
+        "sphinx-doc__sphinx-8595",
+        "sympy__sympy-13852"
+    ],
+    "resolved_ids": [],
+    "unresolved_ids": [
+        "django__django-11265",
+        "django__django-11333",
+        "django__django-15103",
+        "sphinx-doc__sphinx-8595",
+        "sympy__sympy-13852"
+    ],
+    "error_ids": [
+        "matplotlib__matplotlib-23299"
+    ],
+    "schema_version": 2
+}
