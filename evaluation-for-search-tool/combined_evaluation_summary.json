@@ -1,0 +1,134 @@
+{
+    "evaluation_name": "Search Tool Evaluation - All Batches Combined",
+    "model": "gemini/gemini-2.5-flash",
+    "tool_tested": "search-file-content",
+    "date": "November 2024",
+    "summary": {
+        "total_instances_tested": 18,
+        "total_submitted": 17,
+        "total_completed": 14,
+        "total_resolved": 2,
+        "total_unresolved": 12,
+        "total_errors": 3,
+        "resolution_rate": "14.3% (2/14 completed instances)",
+        "improvement_vs_baseline": "+2 new resolutions"
+    },
+    "batch_1": {
+        "name": "Initial batch with search tool",
+        "instances": 6,
+        "submitted": 6,
+        "completed": 5,
+        "resolved": 0,
+        "unresolved": 5,
+        "errors": 1,
+        "error_instances": [
+            "matplotlib__matplotlib-23299"
+        ],
+        "completed_instances": [
+            "django__django-11265",
+            "django__django-11333",
+            "django__django-15103",
+            "sphinx-doc__sphinx-8595",
+            "sympy__sympy-13852"
+        ]
+    },
+    "batch_2": {
+        "name": "Second batch - unresolved baseline instances",
+        "instances": 6,
+        "submitted": 6,
+        "completed": 5,
+        "resolved": 0,
+        "unresolved": 5,
+        "errors": 1,
+        "error_instances": [
+            "pydata__xarray-6992"
+        ],
+        "completed_instances": [
+            "django__django-13089",
+            "django__django-14007",
+            "pylint-dev__pylint-4661",
+            "scikit-learn__scikit-learn-13142",
+            "sympy__sympy-13615"
+        ]
+    },
+    "batch_3": {
+        "name": "Third batch - remaining unresolved baseline instances",
+        "instances": 6,
+        "submitted": 6,
+        "completed": 4,
+        "resolved": 2,
+        "unresolved": 2,
+        "errors": 2,
+        "resolved_instances": [
+            "django__django-15863",
+            "sympy__sympy-14531"
+        ],
+        "unresolved_instances": [
+            "matplotlib__matplotlib-20826",
+            "matplotlib__matplotlib-24870"
+        ],
+        "error_instances": [
+            "django__django-16560",
+            "matplotlib__matplotlib-25332"
+        ]
+    },
+    "key_findings": {
+        "new_resolutions": [
+            {
+                "instance_id": "django__django-15863",
+                "status_in_baseline": "unresolved",
+                "status_with_search": "resolved",
+                "description": "Django template defaultfilters floatformat issue"
+            },
+            {
+                "instance_id": "sympy__sympy-14531",
+                "status_in_baseline": "unresolved",
+                "status_with_search": "resolved",
+                "description": "SymPy Limit printing issue with non-default direction"
+            }
+        ],
+        "no_regressions": "All instances that failed with search tool also failed in baseline",
+        "conclusion": "The search-file-content tool successfully resolved 2 additional instances that the baseline agent could not resolve, demonstrating measurable improvement for certain types of issues."
+    },
+    "baseline_comparison": {
+        "baseline_resolved": 16,
+        "baseline_total": 40,
+        "baseline_rate": "40%",
+        "with_search_resolved": 2,
+        "with_search_tested": 14,
+        "with_search_rate": "14.3%",
+        "note": "The 2 resolved instances with search tool are NEW resolutions not in the baseline's 16 resolved instances"
+    },
+    "all_tested_instances": {
+        "batch_1_instances": [
+            "django__django-11265",
+            "django__django-11333",
+            "django__django-15103",
+            "matplotlib__matplotlib-23299",
+            "sphinx-doc__sphinx-8595",
+            "sympy__sympy-13852"
+        ],
+        "batch_2_instances": [
+            "django__django-13089",
+            "django__django-14007",
+            "pydata__xarray-6992",
+            "pylint-dev__pylint-4661",
+            "scikit-learn__scikit-learn-13142",
+            "sympy__sympy-13615"
+        ],
+        "batch_3_instances": [
+            "django__django-15863",
+            "django__django-16560",
+            "matplotlib__matplotlib-20826",
+            "matplotlib__matplotlib-24870",
+            "matplotlib__matplotlib-25332",
+            "sympy__sympy-14531"
+        ]
+    },
+    "error_analysis": {
+        "matplotlib__matplotlib-23299": "Docker/system error during patch generation",
+        "pydata__xarray-6992": "Docker container timeout during evaluation",
+        "django__django-16560": "API rate limit exceeded - no patch generated",
+        "matplotlib__matplotlib-25332": "Gemini API overloaded (503 errors) - no valid patch generated"
+    }
+}

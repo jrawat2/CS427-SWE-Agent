@@ -4,6 +4,12 @@ preds.json
 *.traj.json
 .env
 traj.json
+
+# Exception: Include evaluation results for search tool
+!evaluation-for-search-tool/**/*.yaml
+!evaluation-for-search-tool/**/preds.json
+!evaluation-for-search-tool/**/*.traj.json
+!evaluation-for-search-tool/**/*.log
 # Mini-SWE-Agent local data
 .mini-swe-agent/
 
