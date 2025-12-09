@@ -28,6 +28,7 @@ from minisweagent.run.extra.utils.batch_progress import RunBatchProgressManager
 try:  # pragma: no cover
     import minisweagent.tools.basic  # noqa: F401
     import minisweagent.tools.todo  # noqa: F401
+    import minisweagent.tools.readmanyfiles  # noqa: F401
 except Exception:  # noqa: BLE001
     pass
 from minisweagent.run.utils.save import save_traj
