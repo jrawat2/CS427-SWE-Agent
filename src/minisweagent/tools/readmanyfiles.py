@@ -10,7 +10,8 @@ class ReadManyFilesTool:
     description: str = (
         "Read the content of multiple files simultaneously. "
         "Returns a concatenated, succinct representation of the file contents. "
-        "Useful for understanding relationships between different modules."
+        "Useful for understanding relationships between different modules. "
+        "Supports glob patterns (e.g., 'docs/*.md', '**/*.py') to match multiple files."
     )
     parameters: dict = field(default_factory=lambda: {
         "type": "object",
@@ -20,7 +21,7 @@ class ReadManyFilesTool:
                 "items": {
                     "type": "string"
                 },
-                "description": "A list of file paths to read (e.g., ['src/main.py', 'src/utils.py'])."
+                "description": "A list of file paths or glob patterns to read (e.g., ['src/main.py', 'docs/*.md', '**/*.py'])."
             },
             "line_numbers": {
                 "type": "boolean",
@@ -31,17 +32,27 @@ class ReadManyFilesTool:
         "additionalProperties": False,
     })
 
-    def _read_file(self, file_path: str, use_line_numbers: bool) -> str:
+    def _resolve_glob_patterns(self, file_paths: list[str]) -> list[Path]:
+        """Expand glob patterns to actual file paths."""
+        resolved_files = []
+        for pattern in file_paths:
+            # Check if pattern contains glob characters
+            if '*' in pattern or '?' in pattern or '[' in pattern:
+                matches = sorted(Path.cwd().glob(pattern))
+                resolved_files.extend([f for f in matches if f.is_file()])
+            else: # Not a glob pattern, just resolve the path
+                resolved_files.append(Path(pattern).expanduser().resolve())
+        return resolved_files
+
+    def _read_file(self, file_path: Path, use_line_numbers: bool) -> str:
         """Helper to safely read and format a single file."""
-        path = Path(file_path).expanduser().resolve()
-        
-        if not path.exists():
+        if not file_path.exists():
             return f"Error: File '{file_path}' does not exist."
-        if not path.is_file():
+        if not file_path.is_file():
             return f"Error: '{file_path}' is not a file."
 
         try:
-            with open(path, 'r', encoding='utf-8') as f:
+            with open(file_path, 'r', encoding='utf-8') as f:
                 lines = f.readlines()
             
             content = []
@@ -71,10 +82,19 @@ class ReadManyFilesTool:
                 "returncode": 1
             }
 
+        # Resolve glob patterns to actual file paths
+        resolved_files = self._resolve_glob_patterns(file_paths)
+        
+        if not resolved_files:
+            return {
+                "output": "Error: No files matched the provided patterns.",
+                "returncode": 1
+            }
+
         output_parts = []
         errors_occurred = False
 
-        for file_path in file_paths:
+        for file_path in resolved_files:
             # Header for succinct visual separation
             output_parts.append(f"## File: {file_path}")
             output_parts.append("=" * 50)
@@ -91,8 +111,6 @@ class ReadManyFilesTool:
 
         final_output = "\n".join(output_parts)
 
-        # Truncate if output is excessively large (safety mechanism for agents)
-        # 100,000 chars is roughly 25k tokens, generous but safe for Gemini-Flash
         MAX_CHARS = 100000 
         if len(final_output) > MAX_CHARS:
             final_output = final_output[:MAX_CHARS] + "\n\n... [Output truncated due to length] ..."
@@ -102,5 +120,5 @@ class ReadManyFilesTool:
             "returncode": 1 if errors_occurred else 0
         }
 
-# Auto-register the tool
+# Register the tool
 register(ReadManyFilesTool())
