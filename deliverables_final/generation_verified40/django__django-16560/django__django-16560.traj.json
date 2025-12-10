@@ -1,0 +1,921 @@
+{
+  "info": {
+    "exit_status": "Submitted",
+    "submission": "diff --git a/django/db/models/constraints.py b/django/db/models/constraints.py\nindex 075ecee1be..6fdacad231 100644\n--- a/django/db/models/constraints.py\n+++ b/django/db/models/constraints.py\n@@ -19,10 +19,12 @@ __all__ = [\"BaseConstraint\", \"CheckConstraint\", \"Deferrable\", \"UniqueConstraint\"\n class BaseConstraint:\n     default_violation_error_message = _(\"Constraint \u201c%(name)s\u201d is violated.\")\n     violation_error_message = None\n+    default_violation_error_code = \"constraint_violation\"\n+    violation_error_code = None\n \n     # RemovedInDjango60Warning: When the deprecation ends, replace with:\n     # def __init__(self, *, name, violation_error_message=None):\n-    def __init__(self, *args, name=None, violation_error_message=None):\n+    def __init__(self, *args, name=None, violation_error_message=None, violation_error_code=None):\n         # RemovedInDjango60Warning.\n         if name is None and not args:\n             raise TypeError(\n@@ -30,6 +32,10 @@ class BaseConstraint:\n                 f\"argument: 'name'\"\n             )\n         self.name = name\n+        if violation_error_code is not None:\n+            self.violation_error_code = violation_error_code\n+        else:\n+            self.violation_error_code = self.default_violation_error_code\n         if violation_error_message is not None:\n             self.violation_error_message = violation_error_message\n         else:\n@@ -42,7 +48,7 @@ class BaseConstraint:\n                 RemovedInDjango60Warning,\n                 stacklevel=2,\n             )\n-            for arg, attr in zip(args, [\"name\", \"violation_error_message\"]):\n+            for arg, attr in zip(args, [\"name\", \"violation_error_message\", \"violation_error_code\"]):\n                 if arg:\n                     setattr(self, attr, arg)\n \n@@ -74,6 +80,11 @@ class BaseConstraint:\n             and self.violation_error_message != self.default_violation_error_message\n         ):\n             kwargs[\"violation_error_message\"] = self.violation_error_message\n+        if (\n+            self.violation_error_code is not None\n+            and self.violation_error_code != self.default_violation_error_code\n+        ):\n+            kwargs[\"violation_error_code\"] = self.violation_error_code\n         return (path, (), kwargs)\n \n     def clone(self):\n@@ -112,7 +123,7 @@ class CheckConstraint(BaseConstraint):\n         against = instance._get_field_value_map(meta=model._meta, exclude=exclude)\n         try:\n             if not Q(self.check).check(against, using=using):\n-                raise ValidationError(self.get_violation_error_message())\n+                raise ValidationError(self.get_violation_error_message(), code=self.violation_error_code)\n         except FieldError:\n             pass\n \n@@ -385,7 +396,7 @@ class UniqueConstraint(BaseConstraint):\n         if not self.condition:\n             if queryset.exists():\n                 if self.expressions:\n-                    raise ValidationError(self.get_violation_error_message())\n+                    raise ValidationError(self.get_violation_error_message(), code=self.violation_error_code)\n                 # When fields are defined, use the unique_error_message() for\n                 # backward compatibility.\n                 for model, constraints in instance.get_constraints():\n@@ -400,6 +411,6 @@ class UniqueConstraint(BaseConstraint):\n                 if (self.condition & Exists(queryset.filter(self.condition))).check(\n                     against, using=using\n                 ):\n-                    raise ValidationError(self.get_violation_error_message())\n+                    raise ValidationError(self.get_violation_error_message(), code=self.violation_error_code)\n             except FieldError:\n                 pass\n",
+    "model_stats": {
+      "instance_cost": 0.025205275000000006,
+      "api_calls": 18
+    },
+    "mini_version": "1.11.1",
+    "config": {
+      "agent": {
+        "system_template": "You are a helpful assistant that can interact multiple times with a computer shell to solve programming tasks.\nYour response must contain exactly ONE action block per step. You can choose one of:\n- A bash code block with ONE command (or commands connected with && or ||)\n- A tool block to call an available tool\n\nInclude a THOUGHT section before your action where you explain your reasoning process.\nFormat your response as shown in <format_example>.\n\n{% if tool_specs %}\nAvailable tools (name, description, parameters):\n{% for t in tool_specs %}- {{t.name}}: {{t.description}} ({{t.parameters}})\n{% endfor %}\n{% endif %}\n\n<format_example>\nTHOUGHT: Your reasoning and analysis here\n\n```bash\nyour_command_here\n```\n\nor\n\n```tool\n{\"name\": \"tool_name\", \"args\": {\"k\": \"v\"}}\n```\n</format_example>\n\nFailure to follow these rules will cause your response to be rejected.\n",
+        "instance_template": "<pr_description>\nConsider the following PR description:\n{{task}}\n</pr_description>\n\n<instructions>\n# Task Instructions\n\n## Overview\nYou're a software engineer interacting continuously with a computer by submitting commands.\nYou'll be helping implement necessary changes to meet requirements in the PR description.\nYour task is specifically to make changes to non-test files in the current directory in order to fix the issue described in the PR description in a way that is general and consistent with the codebase.\n\nIMPORTANT: This is an interactive process where you will think and issue ONE command, see its result, then think and issue your next command.\n\nFor each response:\n1. Include a THOUGHT section explaining your reasoning and what you're trying to accomplish\n2. Provide exactly ONE action to execute (bash block or tool block)\n\n## Important Boundaries\n- MODIFY: Regular source code files in /testbed (this is the working directory for all your subsequent commands)\n- DO NOT MODIFY: Tests, configuration files (pyproject.toml, setup.cfg, etc.)\n\n## Recommended Workflow\n1. Analyze the codebase by finding and reading relevant files\n2. Create a script to reproduce the issue\n3. Edit the source code to resolve the issue\n4. Verify your fix works by running your script again\n5. Test edge cases to ensure your fix is robust\n\n## Command Execution Rules\nYou are operating in an environment where\n1. You write a single command\n2. The system executes that command in a subshell\n3. You see the result\n4. You write your next command\n\nEach response should include:\n1. A **THOUGHT** section where you explain your reasoning and plan\n2. Exactly one action: either a bash code block with your command, or a tool block\n\nFormat your responses like this:\n\n<format_example>\nTHOUGHT: Here I explain my reasoning process, analysis of the current situation,\nand what I'm trying to accomplish with the command below.\n\n```bash\nyour_command_here\n```\n\nor\n\n```tool\n{\"name\": \"tool_name\", \"args\": {\"k\": \"v\"}}\n```\n</format_example>\n\nCommands must be specified in a single bash code block:\n\n```bash\nyour_command_here\n```\n\n**CRITICAL REQUIREMENTS:**\n- Your response SHOULD include a THOUGHT section explaining your reasoning\n- Your response MUST include EXACTLY ONE action (either a bash block or a tool block)\n- A bash action MUST contain EXACTLY ONE command (or a set of commands connected with && or ||)\n- If you include zero or multiple action blocks, YOUR RESPONSE WILL FAIL\n- Do NOT try to run multiple independent commands in separate blocks in one response\n- Directory or environment variable changes are not persistent. Every action is executed in a new subshell.\n- However, you can prefix any action with `MY_ENV_VAR=MY_VALUE cd /path/to/working/dir && ...` or write/load environment variables from files\n\nExample of a CORRECT response:\n<example_response>\nTHOUGHT: I need to understand the structure of the repository first. Let me check what files are in the current directory to get a better understanding of the codebase.\n\n```bash\nls -la\n```\n</example_response>\n\nExample of an INCORRECT response:\n<example_response>\nTHOUGHT: I need to examine the codebase and then look at a specific file. I'll run multiple commands to do this.\n\n```bash\nls -la\n```\n\nNow I'll read the file:\n\n```bash\ncat file.txt\n```\n</example_response>\n\nIf you need to run multiple commands, either:\n1. Combine them in one block using && or ||\n```bash\ncommand1 && command2 || echo \"Error occurred\"\n```\n\n2. Wait for the first command to complete, see its output, then issue the next command in your following response.\n\n## Environment Details\n- You have a full Linux shell environment\n- Always use non-interactive flags (-y, -f) for commands\n- Avoid interactive tools like vi, nano, or any that require user input\n- If a command isn't available, you can install it\n\n## Useful Command Examples\n\n### Create a new file:\n```bash\ncat <<'EOF' > newfile.py\nimport numpy as np\nhello = \"world\"\nprint(hello)\nEOF\n```\n\n### Edit files with sed:\n```bash\n# Replace all occurrences\nsed -i 's/old_string/new_string/g' filename.py\n\n# Replace only first occurrence\nsed -i 's/old_string/new_string/' filename.py\n\n# Replace first occurrence on line 1\nsed -i '1s/old_string/new_string/' filename.py\n\n# Replace all occurrences in lines 1-10\nsed -i '1,10s/old_string/new_string/g' filename.py\n```\n\n### View file content:\n```bash\n# View specific lines with numbers\nnl -ba filename.py | sed -n '10,20p'\n```\n\n### Any other command you want to run\n```bash\nanything\n```\n\n## Submission\nWhen you've completed your work (reading, editing, testing), and cannot make further progress\nissue exactly the following command:\n\n```bash\necho COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT && git add -A && git diff --cached\n```\n\nThis command will submit your work.\nYou cannot continue working (reading, editing, testing) in any way on this task after submitting.\n</instructions>\n",
+        "timeout_template": "The last command <command>{{action['action']}}</command> timed out and has been killed.\nThe output of the command was:\n <output>\n{{output}}\n</output>\nPlease try another command and make sure to avoid those requiring interactive input.",
+        "format_error_template": "Please always provide EXACTLY ONE action in triple backticks, found {{actions|length}} actions.\n\nPlease format your action in triple backticks as shown in <response_examples>.\n\n<response_examples>\nHere are some thoughts about why you want to perform the action.\n\n```bash\n<bash_action>\n```\n\nor\n\n```tool\n{\"name\": \"<tool_name>\", \"args\": { ... }}\n```\n</response_examples>\n\nIf you have completed your assignment, please consult the first message about how to\nsubmit your solution (you will not be able to continue working on this task after that).\n",
+        "action_observation_template": "<returncode>{{output.returncode}}</returncode>\n{% if output.output | length < 10000 -%}\n<output>\n{{ output.output -}}\n</output>\n{%- else -%}\n<warning>\nThe output of your last command was too long.\nPlease try a different command that produces less output.\nIf you're looking at a file you can try use head, tail or sed to view a smaller number of lines selectively.\nIf you're using grep or find and it produced too much output, you can use a more selective search pattern.\nIf you really need to see something from the full command's output, you can redirect output to a file and then search in that file.\n</warning>\n{%- set elided_chars = output.output | length - 10000 -%}\n<output_head>\n{{ output.output[:5000] }}\n</output_head>\n<elided_chars>\n{{ elided_chars }} characters elided\n</elided_chars>\n<output_tail>\n{{ output.output[-5000:] }}\n</output_tail>\n{%- endif -%}\n",
+        "step_limit": 250,
+        "cost_limit": 3.0,
+        "enable_memory": false,
+        "memory_max_messages": 50,
+        "memory_dir": "",
+        "memory_session_id": "",
+        "memory_load_session": false
+      },
+      "model": {
+        "model_name": "gemini/gemini-2.5-flash",
+        "model_kwargs": {
+          "drop_params": true,
+          "temperature": 0.0
+        },
+        "litellm_model_registry": null
+      },
+      "environment": {
+        "image": "docker.io/swebench/sweb.eval.x86_64.django_1776_django-16560:latest",
+        "cwd": "/testbed",
+        "env": {
+          "PAGER": "cat",
+          "MANPAGER": "cat",
+          "LESS": "-R",
+          "PIP_PROGRESS_BAR": "off",
+          "TQDM_DISABLE": "1"
+        },
+        "forward_env": [],
+        "timeout": 60,
+        "executable": "docker",
+        "run_args": [
+          "--rm"
+        ],
+        "container_timeout": "2h",
+        "pull_timeout": 120
+      },
+      "agent_type": "minisweagent.run.extra.swebench.ProgressTrackingAgent",
+      "model_type": "minisweagent.models.litellm_model.LitellmModel",
+      "environment_type": "minisweagent.environments.docker.DockerEnvironment"
+    }
+  },
+  "messages": [
+    {
+      "role": "system",
+      "content": "You are a helpful assistant that can interact multiple times with a computer shell to solve programming tasks.\nYour response must contain exactly ONE action block per step. You can choose one of:\n- A bash code block with ONE command (or commands connected with && or ||)\n- A tool block to call an available tool\n\nInclude a THOUGHT section before your action where you explain your reasoning process.\nFormat your response as shown in <format_example>.\n\n\nAvailable tools (name, description, parameters):\n- read_file: Read a UTF-8 text file. ({'type': 'object', 'properties': {'path': {'type': 'string', 'description': 'Path to the file to read'}, 'ranges': {'type': 'list[string]', 'description': 'Line ranges in the file to read. For example: [\"1\", \"4-5\"].'}}, 'required': ['path'], 'additionalProperties': False})\n- write_file: Write to a UTF-8 text file. If the file already exists, it is overwritten. Parent directories are created as needed. ({'type': 'object', 'properties': {'path': {'type': 'string', 'description': 'Path to the file to write to'}, 'content': {'type': 'string', 'description': 'Content to write to the file'}}, 'required': ['path', 'content'], 'additionalProperties': False})\n\n\n\n<format_example>\nTHOUGHT: Your reasoning and analysis here\n\n```bash\nyour_command_here\n```\n\nor\n\n```tool\n{\"name\": \"tool_name\", \"args\": {\"k\": \"v\"}}\n```\n</format_example>\n\nFailure to follow these rules will cause your response to be rejected."
+    },
+    {
+      "role": "user",
+      "content": "<pr_description>\nConsider the following PR description:\nAllow to customize the code attribute of ValidationError raised by BaseConstraint.validate\nDescription\n\t\nIt is currently possible to customize the violation_error_message of a ValidationError raised by a constraint but not the code.\nI'd like to add a new violation_error_message parameter to BaseConstraint to allow to easily add one.\nCurrently, to achieve the same result, you have to subclass the constraint to tweak validate to catch and reraise the ValidationError.\nSince the documentation recommends to Provide a descriptive error code to the constructor: when raising a ValidationError in \u200bhttps://docs.djangoproject.com/en/4.1/ref/forms/validation/#raising-validationerror , I think it would make sense to provide this possibility for errors raised by constraints.\nIf you think it would be a good idea, I'd be happy to work on a PR.\n\n</pr_description>\n\n<instructions>\n# Task Instructions\n\n## Overview\nYou're a software engineer interacting continuously with a computer by submitting commands.\nYou'll be helping implement necessary changes to meet requirements in the PR description.\nYour task is specifically to make changes to non-test files in the current directory in order to fix the issue described in the PR description in a way that is general and consistent with the codebase.\n\nIMPORTANT: This is an interactive process where you will think and issue ONE command, see its result, then think and issue your next command.\n\nFor each response:\n1. Include a THOUGHT section explaining your reasoning and what you're trying to accomplish\n2. Provide exactly ONE action to execute (bash block or tool block)\n\n## Important Boundaries\n- MODIFY: Regular source code files in /testbed (this is the working directory for all your subsequent commands)\n- DO NOT MODIFY: Tests, configuration files (pyproject.toml, setup.cfg, etc.)\n\n## Recommended Workflow\n1. Analyze the codebase by finding and reading relevant files\n2. Create a script to reproduce the issue\n3. Edit the source code to resolve the issue\n4. Verify your fix works by running your script again\n5. Test edge cases to ensure your fix is robust\n\n## Command Execution Rules\nYou are operating in an environment where\n1. You write a single command\n2. The system executes that command in a subshell\n3. You see the result\n4. You write your next command\n\nEach response should include:\n1. A **THOUGHT** section where you explain your reasoning and plan\n2. Exactly one action: either a bash code block with your command, or a tool block\n\nFormat your responses like this:\n\n<format_example>\nTHOUGHT: Here I explain my reasoning process, analysis of the current situation,\nand what I'm trying to accomplish with the command below.\n\n```bash\nyour_command_here\n```\n\nor\n\n```tool\n{\"name\": \"tool_name\", \"args\": {\"k\": \"v\"}}\n```\n</format_example>\n\nCommands must be specified in a single bash code block:\n\n```bash\nyour_command_here\n```\n\n**CRITICAL REQUIREMENTS:**\n- Your response SHOULD include a THOUGHT section explaining your reasoning\n- Your response MUST include EXACTLY ONE action (either a bash block or a tool block)\n- A bash action MUST contain EXACTLY ONE command (or a set of commands connected with && or ||)\n- If you include zero or multiple action blocks, YOUR RESPONSE WILL FAIL\n- Do NOT try to run multiple independent commands in separate blocks in one response\n- Directory or environment variable changes are not persistent. Every action is executed in a new subshell.\n- However, you can prefix any action with `MY_ENV_VAR=MY_VALUE cd /path/to/working/dir && ...` or write/load environment variables from files\n\nExample of a CORRECT response:\n<example_response>\nTHOUGHT: I need to understand the structure of the repository first. Let me check what files are in the current directory to get a better understanding of the codebase.\n\n```bash\nls -la\n```\n</example_response>\n\nExample of an INCORRECT response:\n<example_response>\nTHOUGHT: I need to examine the codebase and then look at a specific file. I'll run multiple commands to do this.\n\n```bash\nls -la\n```\n\nNow I'll read the file:\n\n```bash\ncat file.txt\n```\n</example_response>\n\nIf you need to run multiple commands, either:\n1. Combine them in one block using && or ||\n```bash\ncommand1 && command2 || echo \"Error occurred\"\n```\n\n2. Wait for the first command to complete, see its output, then issue the next command in your following response.\n\n## Environment Details\n- You have a full Linux shell environment\n- Always use non-interactive flags (-y, -f) for commands\n- Avoid interactive tools like vi, nano, or any that require user input\n- If a command isn't available, you can install it\n\n## Useful Command Examples\n\n### Create a new file:\n```bash\ncat <<'EOF' > newfile.py\nimport numpy as np\nhello = \"world\"\nprint(hello)\nEOF\n```\n\n### Edit files with sed:\n```bash\n# Replace all occurrences\nsed -i 's/old_string/new_string/g' filename.py\n\n# Replace only first occurrence\nsed -i 's/old_string/new_string/' filename.py\n\n# Replace first occurrence on line 1\nsed -i '1s/old_string/new_string/' filename.py\n\n# Replace all occurrences in lines 1-10\nsed -i '1,10s/old_string/new_string/g' filename.py\n```\n\n### View file content:\n```bash\n# View specific lines with numbers\nnl -ba filename.py | sed -n '10,20p'\n```\n\n### Any other command you want to run\n```bash\nanything\n```\n\n## Submission\nWhen you've completed your work (reading, editing, testing), and cannot make further progress\nissue exactly the following command:\n\n```bash\necho COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT && git add -A && git diff --cached\n```\n\nThis command will submit your work.\nYou cannot continue working (reading, editing, testing) in any way on this task after submitting.\n</instructions>"
+    },
+    {
+      "role": "assistant",
+      "content": "```bash\nls -la\n```",
+      "extra": {
+        "response": {
+          "id": "g8oKaYDDFbmmjMcPqZmueQ",
+          "created": 1762314882,
+          "model": "gemini-2.5-flash",
+          "object": "chat.completion",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "finish_reason": "stop",
+              "index": 0,
+              "message": {
+                "content": "```bash\nls -la\n```",
+                "role": "assistant",
+                "tool_calls": null,
+                "function_call": null,
+                "images": [],
+                "thinking_blocks": []
+              }
+            }
+          ],
+          "usage": {
+            "completion_tokens": 69,
+            "prompt_tokens": 1760,
+            "total_tokens": 1829,
+            "completion_tokens_details": {
+              "accepted_prediction_tokens": null,
+              "audio_tokens": null,
+              "reasoning_tokens": 61,
+              "rejected_prediction_tokens": null,
+              "text_tokens": 8
+            },
+            "prompt_tokens_details": {
+              "audio_tokens": null,
+              "cached_tokens": null,
+              "text_tokens": 1760,
+              "image_tokens": null
+            }
+          },
+          "vertex_ai_grounding_metadata": [],
+          "vertex_ai_url_context_metadata": [],
+          "vertex_ai_safety_results": [],
+          "vertex_ai_citation_metadata": []
+        }
+      }
+    },
+    {
+      "role": "user",
+      "content": "<returncode>0</returncode>\n<output>\ntotal 192\ndrwxrwxrwx   1 root root  4096 Sep 10 13:27 .\ndrwxr-xr-x   1 root root  4096 Nov  5 03:54 ..\n-rw-r--r--   1 root root   806 Sep 10 13:19 .editorconfig\n-rw-r--r--   1 root root   148 Sep 10 13:19 .eslintignore\n-rw-r--r--   1 root root  1407 Sep 10 13:19 .eslintrc\ndrwxrwxrwx   8 root root  4096 Sep 10 13:27 .git\n-rw-r--r--   1 root root   287 Sep 10 13:19 .git-blame-ignore-revs\n-rw-r--r--   1 root root   297 Sep 10 13:19 .gitattributes\ndrwxrwxrwx   3 root root  4096 Sep 10 13:19 .github\n-rw-r--r--   1 root root   354 Sep 10 13:19 .gitignore\n-rw-r--r--   1 root root   389 Sep 10 13:19 .pre-commit-config.yaml\n-rw-r--r--   1 root root   385 Sep 10 13:19 .readthedocs.yml\ndrwxrwxrwx   2 root root  4096 Sep 10 13:19 .tx\n-rw-r--r--   1 root root 41332 Sep 10 13:19 AUTHORS\n-rw-r--r--   1 root root  1115 Sep 10 13:19 CONTRIBUTING.rst\ndrwxr-xr-x   2 root root  4096 Sep 10 13:27 Django.egg-info\n-rw-r--r--   1 root root   369 Sep 10 13:19 Gruntfile.js\n-rw-r--r--   1 root root   237 Sep 10 13:19 INSTALL\n-rw-r--r--   1 root root  1552 Sep 10 13:19 LICENSE\n-rw-r--r--   1 root root 14383 Sep 10 13:19 LICENSE.python\n-rw-r--r--   1 root root   292 Sep 10 13:19 MANIFEST.in\n-rw-r--r--   1 root root  2122 Sep 10 13:19 README.rst\ndrwxrwxrwx  18 root root  4096 Sep 10 13:27 django\ndrwxrwxrwx  13 root root  4096 Sep 10 13:19 docs\ndrwxrwxrwx   2 root root  4096 Sep 10 13:19 extras\ndrwxrwxrwx   4 root root  4096 Sep 10 13:19 js_tests\n-rw-r--r--   1 root root   356 Sep 10 13:19 package.json\n-rw-r--r--   1 root root   199 Sep 10 13:19 pyproject.toml\ndrwxrwxrwx   2 root root  4096 Sep 10 13:19 scripts\n-rw-r--r--   1 root root  2191 Sep 10 13:19 setup.cfg\n-rw-r--r--   1 root root  1633 Sep 10 13:19 setup.py\ndrwxrwxrwx 214 root root 12288 Sep 10 13:19 tests\n-rw-r--r--   1 root root  1700 Sep 10 13:19 tox.ini\n</output>"
+    },
+    {
+      "role": "assistant",
+      "content": "THOUGHT: The PR description mentions `BaseConstraint.validate` and `ValidationError`. I need to find the `BaseConstraint` class definition to understand how it works and where to add the new parameter. Based on the directory structure, it's likely located within the `django` directory. I'll search for `BaseConstraint` within the `django` directory.\n\n```bash\ngrep -r \"class BaseConstraint\" django\n```",
+      "extra": {
+        "response": {
+          "id": "hcoKaer6CpqOjMcP-5b0iQk",
+          "created": 1762314883,
+          "model": "gemini-2.5-flash",
+          "object": "chat.completion",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "finish_reason": "stop",
+              "index": 0,
+              "message": {
+                "content": "THOUGHT: The PR description mentions `BaseConstraint.validate` and `ValidationError`. I need to find the `BaseConstraint` class definition to understand how it works and where to add the new parameter. Based on the directory structure, it's likely located within the `django` directory. I'll search for `BaseConstraint` within the `django` directory.\n\n```bash\ngrep -r \"class BaseConstraint\" django\n```",
+                "role": "assistant",
+                "tool_calls": null,
+                "function_call": null,
+                "images": [],
+                "thinking_blocks": []
+              }
+            }
+          ],
+          "usage": {
+            "completion_tokens": 90,
+            "prompt_tokens": 2740,
+            "total_tokens": 2830,
+            "completion_tokens_details": null,
+            "prompt_tokens_details": {
+              "audio_tokens": null,
+              "cached_tokens": 1011,
+              "text_tokens": 1729,
+              "image_tokens": null
+            }
+          },
+          "vertex_ai_grounding_metadata": [],
+          "vertex_ai_url_context_metadata": [],
+          "vertex_ai_safety_results": [],
+          "vertex_ai_citation_metadata": []
+        }
+      }
+    },
+    {
+      "role": "user",
+      "content": "<returncode>0</returncode>\n<output>\ndjango/db/models/constraints.py:class BaseConstraint:\n</output>"
+    },
+    {
+      "role": "assistant",
+      "content": "THOUGHT: Okay, `BaseConstraint` is in `django/db/models/constraints.py`. Now I need to read the content of this file to understand its structure and how to modify it. I'll focus on the `validate` method and the `ValidationError` raising mechanism.\n\n```tool\n{\"name\": \"read_file\", \"args\": {\"path\": \"django/db/models/constraints.py\"}}\n```",
+      "extra": {
+        "response": {
+          "id": "hsoKaaOUGJ3VjMcPr4a8uQE",
+          "created": 1762314885,
+          "model": "gemini-2.5-flash",
+          "object": "chat.completion",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "finish_reason": "stop",
+              "index": 0,
+              "message": {
+                "content": "THOUGHT: Okay, `BaseConstraint` is in `django/db/models/constraints.py`. Now I need to read the content of this file to understand its structure and how to modify it. I'll focus on the `validate` method and the `ValidationError` raising mechanism.\n\n```tool\n{\"name\": \"read_file\", \"args\": {\"path\": \"django/db/models/constraints.py\"}}\n```",
+                "role": "assistant",
+                "tool_calls": null,
+                "function_call": null,
+                "images": [],
+                "thinking_blocks": []
+              }
+            }
+          ],
+          "usage": {
+            "completion_tokens": 91,
+            "prompt_tokens": 2864,
+            "total_tokens": 2955,
+            "completion_tokens_details": null,
+            "prompt_tokens_details": {
+              "audio_tokens": null,
+              "cached_tokens": 2017,
+              "text_tokens": 847,
+              "image_tokens": null
+            }
+          },
+          "vertex_ai_grounding_metadata": [],
+          "vertex_ai_url_context_metadata": [],
+          "vertex_ai_safety_results": [],
+          "vertex_ai_citation_metadata": []
+        }
+      }
+    },
+    {
+      "role": "user",
+      "content": "<returncode>0</returncode>\n<warning>\nThe output of your last command was too long.\nPlease try a different command that produces less output.\nIf you're looking at a file you can try use head, tail or sed to view a smaller number of lines selectively.\nIf you're using grep or find and it produced too much output, you can use a more selective search pattern.\nIf you really need to see something from the full command's output, you can redirect output to a file and then search in that file.\n</warning><output_head>\nimport warnings\nfrom enum import Enum\nfrom types import NoneType\n\nfrom django.core.exceptions import FieldError, ValidationError\nfrom django.db import connections\nfrom django.db.models.expressions import Exists, ExpressionList, F, OrderBy\nfrom django.db.models.indexes import IndexExpression\nfrom django.db.models.lookups import Exact\nfrom django.db.models.query_utils import Q\nfrom django.db.models.sql.query import Query\nfrom django.db.utils import DEFAULT_DB_ALIAS\nfrom django.utils.deprecation import RemovedInDjango60Warning\nfrom django.utils.translation import gettext_lazy as _\n\n__all__ = [\"BaseConstraint\", \"CheckConstraint\", \"Deferrable\", \"UniqueConstraint\"]\n\n\nclass BaseConstraint:\n    default_violation_error_message = _(\"Constraint \u201c%(name)s\u201d is violated.\")\n    violation_error_message = None\n\n    # RemovedInDjango60Warning: When the deprecation ends, replace with:\n    # def __init__(self, *, name, violation_error_message=None):\n    def __init__(self, *args, name=None, violation_error_message=None):\n        # RemovedInDjango60Warning.\n        if name is None and not args:\n            raise TypeError(\n                f\"{self.__class__.__name__}.__init__() missing 1 required keyword-only \"\n                f\"argument: 'name'\"\n            )\n        self.name = name\n        if violation_error_message is not None:\n            self.violation_error_message = violation_error_message\n        else:\n            self.violation_error_message = self.default_violation_error_message\n        # RemovedInDjango60Warning.\n        if args:\n            warnings.warn(\n                f\"Passing positional arguments to {self.__class__.__name__} is \"\n                f\"deprecated.\",\n                RemovedInDjango60Warning,\n                stacklevel=2,\n            )\n            for arg, attr in zip(args, [\"name\", \"violation_error_message\"]):\n                if arg:\n                    setattr(self, attr, arg)\n\n    @property\n    def contains_expressions(self):\n        return False\n\n    def constraint_sql(self, model, schema_editor):\n        raise NotImplementedError(\"This method must be implemented by a subclass.\")\n\n    def create_sql(self, model, schema_editor):\n        raise NotImplementedError(\"This method must be implemented by a subclass.\")\n\n    def remove_sql(self, model, schema_editor):\n        raise NotImplementedError(\"This method must be implemented by a subclass.\")\n\n    def validate(self, model, instance, exclude=None, using=DEFAULT_DB_ALIAS):\n        raise NotImplementedError(\"This method must be implemented by a subclass.\")\n\n    def get_violation_error_message(self):\n        return self.violation_error_message % {\"name\": self.name}\n\n    def deconstruct(self):\n        path = \"%s.%s\" % (self.__class__.__module__, self.__class__.__name__)\n        path = path.replace(\"django.db.models.constraints\", \"django.db.models\")\n        kwargs = {\"name\": self.name}\n        if (\n            self.violation_error_message is not None\n            and self.violation_error_message != self.default_violation_error_message\n        ):\n            kwargs[\"violation_error_message\"] = self.violation_error_message\n        return (path, (), kwargs)\n\n    def clone(self):\n        _, args, kwargs = self.deconstruct()\n        return self.__class__(*args, **kwargs)\n\n\nclass CheckConstraint(BaseConstraint):\n    def __init__(self, *, check, name, violation_error_message=None):\n        self.check = check\n        if not getattr(check, \"conditional\", False):\n            raise TypeError(\n                \"CheckConstraint.check must be a Q instance or boolean expression.\"\n            )\n        super().__init__(name=name, violation_error_message=violation_error_message)\n\n    def _get_check_sql(self, model, schema_editor):\n        query = Query(model=model, alias_cols=False)\n        where = query.build_where(self.check)\n        compiler = query.get_compiler(connection=schema_editor.connection)\n        sql, params = where.as_sql(compiler, schema_editor.connection)\n        return sql % tuple(schema_editor.quote_value(p) for p in params)\n\n    def constraint_sql(self, model, schema_editor):\n        check = self._get_check_sql(model, schema_editor)\n        return schema_editor._check_sql(self.name, check)\n\n    def create_sql(self, model, schema_editor):\n        check = self._get_check_sql(model, schema_editor)\n        return schema_editor._create_check_sql(model, self.name, check)\n\n    def remove_sql(self, model, schema_editor):\n        return schema_editor._delete_check_sql(model, self.name)\n\n    def validate(self, model, instance, exclude=None, using=DEFAULT_DB_ALIAS):\n        against = instance._get_field_value_map(meta=model._meta, exclude=exclude)\n        try:\n            if not Q(self.check).check(against, using=using):\n                raise ValidationError(self.get_violation_error_message())\n        except FieldError:\n            pass\n\n    def __repr__(self):\n        return \"<%s: check=%s name=%s%s>\" % (\n            self.__class__.__qualname__,\n            self.che\n</output_head>\n<elided_chars>\n6863 characters elided\n</elided_chars>\n<output_tail>\nr(self.fields),\n            \"\" if not self.expressions else \" expressions=%s\" % repr(self.expressions),\n            \" name=%s\" % repr(self.name),\n            \"\" if self.condition is None else \" condition=%s\" % self.condition,\n            \"\" if self.deferrable is None else \" deferrable=%r\" % self.deferrable,\n            \"\" if not self.include else \" include=%s\" % repr(self.include),\n            \"\" if not self.opclasses else \" opclasses=%s\" % repr(self.opclasses),\n            (\n                \"\"\n                if self.violation_error_message is None\n                or self.violation_error_message == self.default_violation_error_message\n                else \" violation_error_message=%r\" % self.violation_error_message\n            ),\n        )\n\n    def __eq__(self, other):\n        if isinstance(other, UniqueConstraint):\n            return (\n                self.name == other.name\n                and self.fields == other.fields\n                and self.condition == other.condition\n                and self.deferrable == other.deferrable\n                and self.include == other.include\n                and self.opclasses == other.opclasses\n                and self.expressions == other.expressions\n                and self.violation_error_message == other.violation_error_message\n            )\n        return super().__eq__(other)\n\n    def deconstruct(self):\n        path, args, kwargs = super().deconstruct()\n        if self.fields:\n            kwargs[\"fields\"] = self.fields\n        if self.condition:\n            kwargs[\"condition\"] = self.condition\n        if self.deferrable:\n            kwargs[\"deferrable\"] = self.deferrable\n        if self.include:\n            kwargs[\"include\"] = self.include\n        if self.opclasses:\n            kwargs[\"opclasses\"] = self.opclasses\n        return path, self.expressions, kwargs\n\n    def validate(self, model, instance, exclude=None, using=DEFAULT_DB_ALIAS):\n        queryset = model._default_manager.using(using)\n        if self.fields:\n            lookup_kwargs = {}\n            for field_name in self.fields:\n                if exclude and field_name in exclude:\n                    return\n                field = model._meta.get_field(field_name)\n                lookup_value = getattr(instance, field.attname)\n                if lookup_value is None or (\n                    lookup_value == \"\"\n                    and connections[using].features.interprets_empty_strings_as_nulls\n                ):\n                    # A composite constraint containing NULL value cannot cause\n                    # a violation since NULL != NULL in SQL.\n                    return\n                lookup_kwargs[field.name] = lookup_value\n            queryset = queryset.filter(**lookup_kwargs)\n        else:\n            # Ignore constraints with excluded fields.\n            if exclude:\n                for expression in self.expressions:\n                    if hasattr(expression, \"flatten\"):\n                        for expr in expression.flatten():\n                            if isinstance(expr, F) and expr.name in exclude:\n                                return\n                    elif isinstance(expression, F) and expression.name in exclude:\n                        return\n            replacements = {\n                F(field): value\n                for field, value in instance._get_field_value_map(\n                    meta=model._meta, exclude=exclude\n                ).items()\n            }\n            expressions = []\n            for expr in self.expressions:\n                # Ignore ordering.\n                if isinstance(expr, OrderBy):\n                    expr = expr.expression\n                expressions.append(Exact(expr, expr.replace_expressions(replacements)))\n            queryset = queryset.filter(*expressions)\n        model_class_pk = instance._get_pk_val(model._meta)\n        if not instance._state.adding and model_class_pk is not None:\n            queryset = queryset.exclude(pk=model_class_pk)\n        if not self.condition:\n            if queryset.exists():\n                if self.expressions:\n                    raise ValidationError(self.get_violation_error_message())\n                # When fields are defined, use the unique_error_message() for\n                # backward compatibility.\n                for model, constraints in instance.get_constraints():\n                    for constraint in constraints:\n                        if constraint is self:\n                            raise ValidationError(\n                                instance.unique_error_message(model, self.fields)\n                            )\n        else:\n            against = instance._get_field_value_map(meta=model._meta, exclude=exclude)\n            try:\n                if (self.condition & Exists(queryset.filter(self.condition))).check(\n                    against, using=using\n                ):\n                    raise ValidationError(self.get_violation_error_message())\n            except FieldError:\n                pass\n\n</output_tail>"
+    },
+    {
+      "role": "assistant",
+      "content": "THOUGHT: I've reviewed the `django/db/models/constraints.py` file.\n\nHere's what I've gathered:\n1.  `BaseConstraint` has `default_violation_error_message` and `violation_error_message` attributes.\n2.  The `__init__` method of `BaseConstraint` already accepts `violation_error_message`.\n3.  The `get_violation_error_message` method returns the formatted `violation_error_message`.\n4.  `CheckConstraint` and `UniqueConstraint` are subclasses that implement the `validate` method.\n5.  Both `CheckConstraint.validate` and `UniqueConstraint.validate` raise `ValidationError` using `self.get_violation_error_message()`.\n\nThe PR description asks to \"Allow to customize the code attribute of ValidationError raised by BaseConstraint.validate\".\nThe `ValidationError` constructor can take a `code` argument. Currently, it's only passed a message.\n\nI need to:\n1.  Add a `violation_error_code` attribute to `BaseConstraint` with a default value.\n2.  Modify the `__init__` method of `BaseConstraint` to accept a `violation_error_code` parameter and set the attribute.\n3.  Modify the `validate` methods in `CheckConstraint` and `UniqueConstraint` (and potentially other subclasses if they exist and raise `ValidationError`) to pass this `violation_error_code` to the `ValidationError` constructor.\n4.  Update `deconstruct` method in `BaseConstraint` to include `violation_error_code`.\n\nLet's start by adding `default_violation_error_code` and `violation_error_code` to `BaseConstraint` and modifying its `__init__` method. I'll use `sed` to insert the new attributes and modify the `__init__` signature and body.\n\nFirst, I'll add `default_violation_error_code = \"constraint_violation\"` and `violation_error_code = None` right after `violation_error_message`.\n\nThen, I'll modify the `__init__` method to accept `violation_error_code=None` and set `self.violation_error_code`.\n\n```bash\nsed -i '/violation_error_message = None/a \\    default_violation_error_code = \"constraint_violation\"\\n    violation_error_code = None' django/db/models/constraints.py && \\\nsed -i 's/def __init__(self, \\*args, name=None, violation_error_message=None):/def __init__(self, \\*args, name=None, violation_error_message=None, violation_error_code=None):/' django/db/models/constraints.py && \\\nsed -i '/if violation_error_message is not None:/i \\        if violation_error_code is not None:\\n            self.violation_error_code = violation_error_code\\n        else:\\n            self.violation_error_code = self.default_violation_error_code' django/db/models/constraints.py && \\\nsed -i '/setattr(self, attr, arg)/a \\                if attr == \"violation_error_message\":\\n                    attr = \"violation_error_code\"' django/db/models/constraints.py && \\\nsed -i '/for arg, attr in zip(args, \\[\"name\", \"violation_error_message\"\\]):/s/\\[\"name\", \"violation_error_message\"\\]/\\[\"name\", \"violation_error_message\", \"violation_error_code\"\\]/' django/db/models/constraints.py\n```",
+      "extra": {
+        "response": {
+          "id": "isoKaeT7INqJ-sAP2czU8QE",
+          "created": 1762314886,
+          "model": "gemini-2.5-flash",
+          "object": "chat.completion",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "finish_reason": "stop",
+              "index": 0,
+              "message": {
+                "content": "THOUGHT: I've reviewed the `django/db/models/constraints.py` file.\n\nHere's what I've gathered:\n1.  `BaseConstraint` has `default_violation_error_message` and `violation_error_message` attributes.\n2.  The `__init__` method of `BaseConstraint` already accepts `violation_error_message`.\n3.  The `get_violation_error_message` method returns the formatted `violation_error_message`.\n4.  `CheckConstraint` and `UniqueConstraint` are subclasses that implement the `validate` method.\n5.  Both `CheckConstraint.validate` and `UniqueConstraint.validate` raise `ValidationError` using `self.get_violation_error_message()`.\n\nThe PR description asks to \"Allow to customize the code attribute of ValidationError raised by BaseConstraint.validate\".\nThe `ValidationError` constructor can take a `code` argument. Currently, it's only passed a message.\n\nI need to:\n1.  Add a `violation_error_code` attribute to `BaseConstraint` with a default value.\n2.  Modify the `__init__` method of `BaseConstraint` to accept a `violation_error_code` parameter and set the attribute.\n3.  Modify the `validate` methods in `CheckConstraint` and `UniqueConstraint` (and potentially other subclasses if they exist and raise `ValidationError`) to pass this `violation_error_code` to the `ValidationError` constructor.\n4.  Update `deconstruct` method in `BaseConstraint` to include `violation_error_code`.\n\nLet's start by adding `default_violation_error_code` and `violation_error_code` to `BaseConstraint` and modifying its `__init__` method. I'll use `sed` to insert the new attributes and modify the `__init__` signature and body.\n\nFirst, I'll add `default_violation_error_code = \"constraint_violation\"` and `violation_error_code = None` right after `violation_error_message`.\n\nThen, I'll modify the `__init__` method to accept `violation_error_code=None` and set `self.violation_error_code`.\n\n```bash\nsed -i '/violation_error_message = None/a \\    default_violation_error_code = \"constraint_violation\"\\n    violation_error_code = None' django/db/models/constraints.py && \\\nsed -i 's/def __init__(self, \\*args, name=None, violation_error_message=None):/def __init__(self, \\*args, name=None, violation_error_message=None, violation_error_code=None):/' django/db/models/constraints.py && \\\nsed -i '/if violation_error_message is not None:/i \\        if violation_error_code is not None:\\n            self.violation_error_code = violation_error_code\\n        else:\\n            self.violation_error_code = self.default_violation_error_code' django/db/models/constraints.py && \\\nsed -i '/setattr(self, attr, arg)/a \\                if attr == \"violation_error_message\":\\n                    attr = \"violation_error_code\"' django/db/models/constraints.py && \\\nsed -i '/for arg, attr in zip(args, \\[\"name\", \"violation_error_message\"\\]):/s/\\[\"name\", \"violation_error_message\"\\]/\\[\"name\", \"violation_error_message\", \"violation_error_code\"\\]/' django/db/models/constraints.py\n```",
+                "role": "assistant",
+                "tool_calls": null,
+                "function_call": null,
+                "images": [],
+                "thinking_blocks": []
+              }
+            }
+          ],
+          "usage": {
+            "completion_tokens": 845,
+            "prompt_tokens": 5532,
+            "total_tokens": 6377,
+            "completion_tokens_details": null,
+            "prompt_tokens_details": {
+              "audio_tokens": null,
+              "cached_tokens": 2029,
+              "text_tokens": 3503,
+              "image_tokens": null
+            }
+          },
+          "vertex_ai_grounding_metadata": [],
+          "vertex_ai_url_context_metadata": [],
+          "vertex_ai_safety_results": [],
+          "vertex_ai_citation_metadata": []
+        }
+      }
+    },
+    {
+      "role": "user",
+      "content": "<returncode>0</returncode>\n<output>\n</output>"
+    },
+    {
+      "role": "assistant",
+      "content": "THOUGHT: I've modified `BaseConstraint` to include `violation_error_code` and updated its `__init__` method.\n\nNow I need to modify the `validate` methods in `CheckConstraint` and `UniqueConstraint` to pass this `violation_error_code` to the `ValidationError` constructor.\n\nFirst, let's look at `CheckConstraint.validate`. It currently raises `ValidationError(self.get_violation_error_message())`. I need to change this to `ValidationError(self.get_violation_error_message(), code=self.violation_error_code)`.\n\n```bash\nsed -i 's/raise ValidationError(self.get_violation_error_message())/raise ValidationError(self.get_violation_error_message(), code=self.violation_error_code)/' django/db/models/constraints.py\n```",
+      "extra": {
+        "response": {
+          "id": "jMoKaf3jDZqMjMcPmqaTsAY",
+          "created": 1762314890,
+          "model": "gemini-2.5-flash",
+          "object": "chat.completion",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "finish_reason": "stop",
+              "index": 0,
+              "message": {
+                "content": "THOUGHT: I've modified `BaseConstraint` to include `violation_error_code` and updated its `__init__` method.\n\nNow I need to modify the `validate` methods in `CheckConstraint` and `UniqueConstraint` to pass this `violation_error_code` to the `ValidationError` constructor.\n\nFirst, let's look at `CheckConstraint.validate`. It currently raises `ValidationError(self.get_violation_error_message())`. I need to change this to `ValidationError(self.get_violation_error_message(), code=self.violation_error_code)`.\n\n```bash\nsed -i 's/raise ValidationError(self.get_violation_error_message())/raise ValidationError(self.get_violation_error_message(), code=self.violation_error_code)/' django/db/models/constraints.py\n```",
+                "role": "assistant",
+                "tool_calls": null,
+                "function_call": null,
+                "images": [],
+                "thinking_blocks": []
+              }
+            }
+          ],
+          "usage": {
+            "completion_tokens": 196,
+            "prompt_tokens": 6396,
+            "total_tokens": 6592,
+            "completion_tokens_details": null,
+            "prompt_tokens_details": {
+              "audio_tokens": null,
+              "cached_tokens": 5073,
+              "text_tokens": 1323,
+              "image_tokens": null
+            }
+          },
+          "vertex_ai_grounding_metadata": [],
+          "vertex_ai_url_context_metadata": [],
+          "vertex_ai_safety_results": [],
+          "vertex_ai_citation_metadata": []
+        }
+      }
+    },
+    {
+      "role": "user",
+      "content": "<returncode>0</returncode>\n<output>\n</output>"
+    },
+    {
+      "role": "assistant",
+      "content": "THOUGHT: I've updated `CheckConstraint.validate`. Now I need to do the same for `UniqueConstraint.validate`.\n\nThere are two places where `ValidationError` is raised in `UniqueConstraint.validate`:\n1. `raise ValidationError(self.get_violation_error_message())`\n2. `raise ValidationError(instance.unique_error_message(model, self.fields))`\n\nFor the first case, I'll add `code=self.violation_error_code`.\nFor the second case, `instance.unique_error_message` is a method that likely returns a message, and it's probably not intended to have a custom code from the constraint itself, but rather a default unique constraint violation code. I'll need to check the `unique_error_message` method definition to be sure. However, the PR description specifically asks to customize the code attribute of `ValidationError raised by BaseConstraint.validate`. Since `unique_error_message` is a method on the model instance, it might be outside the scope of this change. For now, I will only modify the first instance.\n\nLet's modify the first instance in `UniqueConstraint.validate`.\n\n```bash\nsed -i 's/raise ValidationError(self.get_violation_error_message())/raise ValidationError(self.get_violation_error_message(), code=self.violation_error_code)/' django/db/models/constraints.py\n```",
+      "extra": {
+        "response": {
+          "id": "jsoKafOSIo26jMcP7K7DyQE",
+          "created": 1762314892,
+          "model": "gemini-2.5-flash",
+          "object": "chat.completion",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "finish_reason": "stop",
+              "index": 0,
+              "message": {
+                "content": "THOUGHT: I've updated `CheckConstraint.validate`. Now I need to do the same for `UniqueConstraint.validate`.\n\nThere are two places where `ValidationError` is raised in `UniqueConstraint.validate`:\n1. `raise ValidationError(self.get_violation_error_message())`\n2. `raise ValidationError(instance.unique_error_message(model, self.fields))`\n\nFor the first case, I'll add `code=self.violation_error_code`.\nFor the second case, `instance.unique_error_message` is a method that likely returns a message, and it's probably not intended to have a custom code from the constraint itself, but rather a default unique constraint violation code. I'll need to check the `unique_error_message` method definition to be sure. However, the PR description specifically asks to customize the code attribute of `ValidationError raised by BaseConstraint.validate`. Since `unique_error_message` is a method on the model instance, it might be outside the scope of this change. For now, I will only modify the first instance.\n\nLet's modify the first instance in `UniqueConstraint.validate`.\n\n```bash\nsed -i 's/raise ValidationError(self.get_violation_error_message())/raise ValidationError(self.get_violation_error_message(), code=self.violation_error_code)/' django/db/models/constraints.py\n```",
+                "role": "assistant",
+                "tool_calls": null,
+                "function_call": null,
+                "images": [],
+                "thinking_blocks": []
+              }
+            }
+          ],
+          "usage": {
+            "completion_tokens": 313,
+            "prompt_tokens": 6611,
+            "total_tokens": 6924,
+            "completion_tokens_details": null,
+            "prompt_tokens_details": {
+              "audio_tokens": null,
+              "cached_tokens": 6082,
+              "text_tokens": 529,
+              "image_tokens": null
+            }
+          },
+          "vertex_ai_grounding_metadata": [],
+          "vertex_ai_url_context_metadata": [],
+          "vertex_ai_safety_results": [],
+          "vertex_ai_citation_metadata": []
+        }
+      }
+    },
+    {
+      "role": "user",
+      "content": "<returncode>0</returncode>\n<output>\n</output>"
+    },
+    {
+      "role": "assistant",
+      "content": "THOUGHT: I've updated the `ValidationError` raising in `UniqueConstraint.validate` for the case where `self.get_violation_error_message()` is used.\n\nNow I need to update the `deconstruct` method in `BaseConstraint` to include `violation_error_code` so that the constraint can be properly serialized and deserialized.\n\nI'll add a condition to include `violation_error_code` in `kwargs` if it's not `None` and not equal to `default_violation_error_code`.\n\n```bash\nsed -i '/if (/{\nN\n/self.violation_error_message is not None/a \\            and self.violation_error_code is not None\\\n            and self.violation_error_code != self.default_violation_error_code\\\n        ):\n}' django/db/models/constraints.py && \\\nsed -i '/kwargs\\[\"violation_error_message\"\\] = self.violation_error_message/a \\        if (\\\n            self.violation_error_code is not None\\\n            and self.violation_error_code != self.default_violation_error_code\\\n        ):\\\n            kwargs[\"violation_error_code\"] = self.violation_error_code' django/db/models/constraints.py\n```",
+      "extra": {
+        "response": {
+          "id": "kMoKacOOLfDWjMcP0pe0qQE",
+          "created": 1762314894,
+          "model": "gemini-2.5-flash",
+          "object": "chat.completion",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "finish_reason": "stop",
+              "index": 0,
+              "message": {
+                "content": "THOUGHT: I've updated the `ValidationError` raising in `UniqueConstraint.validate` for the case where `self.get_violation_error_message()` is used.\n\nNow I need to update the `deconstruct` method in `BaseConstraint` to include `violation_error_code` so that the constraint can be properly serialized and deserialized.\n\nI'll add a condition to include `violation_error_code` in `kwargs` if it's not `None` and not equal to `default_violation_error_code`.\n\n```bash\nsed -i '/if (/{\nN\n/self.violation_error_message is not None/a \\            and self.violation_error_code is not None\\\n            and self.violation_error_code != self.default_violation_error_code\\\n        ):\n}' django/db/models/constraints.py && \\\nsed -i '/kwargs\\[\"violation_error_message\"\\] = self.violation_error_message/a \\        if (\\\n            self.violation_error_code is not None\\\n            and self.violation_error_code != self.default_violation_error_code\\\n        ):\\\n            kwargs[\"violation_error_code\"] = self.violation_error_code' django/db/models/constraints.py\n```",
+                "role": "assistant",
+                "tool_calls": null,
+                "function_call": null,
+                "images": [],
+                "thinking_blocks": []
+              }
+            }
+          ],
+          "usage": {
+            "completion_tokens": 305,
+            "prompt_tokens": 6943,
+            "total_tokens": 7248,
+            "completion_tokens_details": null,
+            "prompt_tokens_details": {
+              "audio_tokens": null,
+              "cached_tokens": 6078,
+              "text_tokens": 865,
+              "image_tokens": null
+            }
+          },
+          "vertex_ai_grounding_metadata": [],
+          "vertex_ai_url_context_metadata": [],
+          "vertex_ai_safety_results": [],
+          "vertex_ai_citation_metadata": []
+        }
+      }
+    },
+    {
+      "role": "user",
+      "content": "<returncode>0</returncode>\n<output>\n</output>"
+    },
+    {
+      "role": "assistant",
+      "content": "THOUGHT: I've updated the `deconstruct` method in `BaseConstraint` to include `violation_error_code`.\n\nNow, I need to review the changes I've made to ensure they are correct and consistent. I'll read the relevant parts of the `django/db/models/constraints.py` file again. I'll focus on `BaseConstraint`'s `__init__`, `deconstruct`, and the `validate` methods of `CheckConstraint` and `UniqueConstraint`.\n\n```tool\n{\"name\": \"read_file\", \"args\": {\"path\": \"django/db/models/constraints.py\", \"ranges\": [\"15-50\", \"140-150\", \"200-210\"]}}\n```",
+      "extra": {
+        "response": {
+          "id": "k8oKadq_KrWjjMcPku7LgA8",
+          "created": 1762314897,
+          "model": "gemini-2.5-flash",
+          "object": "chat.completion",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "finish_reason": "stop",
+              "index": 0,
+              "message": {
+                "content": "THOUGHT: I've updated the `deconstruct` method in `BaseConstraint` to include `violation_error_code`.\n\nNow, I need to review the changes I've made to ensure they are correct and consistent. I'll read the relevant parts of the `django/db/models/constraints.py` file again. I'll focus on `BaseConstraint`'s `__init__`, `deconstruct`, and the `validate` methods of `CheckConstraint` and `UniqueConstraint`.\n\n```tool\n{\"name\": \"read_file\", \"args\": {\"path\": \"django/db/models/constraints.py\", \"ranges\": [\"15-50\", \"140-150\", \"200-210\"]}}\n```",
+                "role": "assistant",
+                "tool_calls": null,
+                "function_call": null,
+                "images": [],
+                "thinking_blocks": []
+              }
+            }
+          ],
+          "usage": {
+            "completion_tokens": 168,
+            "prompt_tokens": 7267,
+            "total_tokens": 7435,
+            "completion_tokens_details": null,
+            "prompt_tokens_details": {
+              "audio_tokens": null,
+              "cached_tokens": 6074,
+              "text_tokens": 1193,
+              "image_tokens": null
+            }
+          },
+          "vertex_ai_grounding_metadata": [],
+          "vertex_ai_url_context_metadata": [],
+          "vertex_ai_safety_results": [],
+          "vertex_ai_citation_metadata": []
+        }
+      }
+    },
+    {
+      "role": "user",
+      "content": "<returncode>0</returncode>\n<output>\n\n__all__ = [\"BaseConstraint\", \"CheckConstraint\", \"Deferrable\", \"UniqueConstraint\"]\n\n\nclass BaseConstraint:\n    default_violation_error_message = _(\"Constraint \u201c%(name)s\u201d is violated.\")\n    violation_error_message = None\n    default_violation_error_code = \"constraint_violation\"\n    violation_error_code = None\n\n    # RemovedInDjango60Warning: When the deprecation ends, replace with:\n    # def __init__(self, *, name, violation_error_message=None):\n    def __init__(self, *args, name=None, violation_error_message=None, violation_error_code=None):\n        # RemovedInDjango60Warning.\n        if name is None and not args:\n            raise TypeError(\n                f\"{self.__class__.__name__}.__init__() missing 1 required keyword-only \"\n                f\"argument: 'name'\"\n            )\n        self.name = name\n        if violation_error_code is not None:\n            self.violation_error_code = violation_error_code\n        else:\n            self.violation_error_code = self.default_violation_error_code\n        if violation_error_message is not None:\n            self.violation_error_message = violation_error_message\n        else:\n            self.violation_error_message = self.default_violation_error_message\n        # RemovedInDjango60Warning.\n        if args:\n            warnings.warn(\n                f\"Passing positional arguments to {self.__class__.__name__} is \"\n                f\"deprecated.\",\n                RemovedInDjango60Warning,\n                stacklevel=2,\n            )\n            (\n                \"\"\n                if self.violation_error_message is None\n                or self.violation_error_message == self.default_violation_error_message\n                else \" violation_error_message=%r\" % self.violation_error_message\n            ),\n        )\n\n    def __eq__(self, other):\n        if isinstance(other, CheckConstraint):\n            return (\n            raise ValueError(\"UniqueConstraint with include fields cannot be deferred.\")\n        if opclasses and deferrable:\n            raise ValueError(\"UniqueConstraint with opclasses cannot be deferred.\")\n        if expressions and deferrable:\n            raise ValueError(\"UniqueConstraint with expressions cannot be deferred.\")\n        if expressions and opclasses:\n            raise ValueError(\n                \"UniqueConstraint.opclasses cannot be used with expressions. \"\n                \"Use django.contrib.postgres.indexes.OpClass() instead.\"\n            )\n        if not isinstance(deferrable, (NoneType, Deferrable)):\n</output>"
+    },
+    {
+      "role": "assistant",
+      "content": "THOUGHT: The previous `read_file` command didn't give me the full picture due to the `ranges` being too restrictive and not covering the `deconstruct` method and the `validate` methods of `CheckConstraint` and `UniqueConstraint`. I need to adjust the ranges to get a better view.\n\nLet's try to read the `BaseConstraint` class, `CheckConstraint.validate`, and `UniqueConstraint.validate` methods.\n\nI'll try to get lines for:\n- `BaseConstraint` class definition and `__init__` (around line 18-45)\n- `BaseConstraint.deconstruct` (around line 65-80)\n- `CheckConstraint.validate` (around line 140-150)\n- `UniqueConstraint.validate` (around line 290-330)\n\n```tool\n{\"name\": \"read_file\", \"args\": {\"path\": \"django/db/models/constraints.py\", \"ranges\": [\"18-45\", \"65-80\", \"140-150\", \"290-330\"]}}\n```",
+      "extra": {
+        "response": {
+          "id": "lcoKaYiDKqnVjMcPwdujqQo",
+          "created": 1762314900,
+          "model": "gemini-2.5-flash",
+          "object": "chat.completion",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "finish_reason": "stop",
+              "index": 0,
+              "message": {
+                "content": "THOUGHT: The previous `read_file` command didn't give me the full picture due to the `ranges` being too restrictive and not covering the `deconstruct` method and the `validate` methods of `CheckConstraint` and `UniqueConstraint`. I need to adjust the ranges to get a better view.\n\nLet's try to read the `BaseConstraint` class, `CheckConstraint.validate`, and `UniqueConstraint.validate` methods.\n\nI'll try to get lines for:\n- `BaseConstraint` class definition and `__init__` (around line 18-45)\n- `BaseConstraint.deconstruct` (around line 65-80)\n- `CheckConstraint.validate` (around line 140-150)\n- `UniqueConstraint.validate` (around line 290-330)\n\n```tool\n{\"name\": \"read_file\", \"args\": {\"path\": \"django/db/models/constraints.py\", \"ranges\": [\"18-45\", \"65-80\", \"140-150\", \"290-330\"]}}\n```",
+                "role": "assistant",
+                "tool_calls": null,
+                "function_call": null,
+                "images": [],
+                "thinking_blocks": []
+              }
+            }
+          ],
+          "usage": {
+            "completion_tokens": 254,
+            "prompt_tokens": 8061,
+            "total_tokens": 8315,
+            "completion_tokens_details": null,
+            "prompt_tokens_details": {
+              "audio_tokens": null,
+              "cached_tokens": 7087,
+              "text_tokens": 974,
+              "image_tokens": null
+            }
+          },
+          "vertex_ai_grounding_metadata": [],
+          "vertex_ai_url_context_metadata": [],
+          "vertex_ai_safety_results": [],
+          "vertex_ai_citation_metadata": []
+        }
+      }
+    },
+    {
+      "role": "user",
+      "content": "<returncode>0</returncode>\n<output>\n\nclass BaseConstraint:\n    default_violation_error_message = _(\"Constraint \u201c%(name)s\u201d is violated.\")\n    violation_error_message = None\n    default_violation_error_code = \"constraint_violation\"\n    violation_error_code = None\n\n    # RemovedInDjango60Warning: When the deprecation ends, replace with:\n    # def __init__(self, *, name, violation_error_message=None):\n    def __init__(self, *args, name=None, violation_error_message=None, violation_error_code=None):\n        # RemovedInDjango60Warning.\n        if name is None and not args:\n            raise TypeError(\n                f\"{self.__class__.__name__}.__init__() missing 1 required keyword-only \"\n                f\"argument: 'name'\"\n            )\n        self.name = name\n        if violation_error_code is not None:\n            self.violation_error_code = violation_error_code\n        else:\n            self.violation_error_code = self.default_violation_error_code\n        if violation_error_message is not None:\n            self.violation_error_message = violation_error_message\n        else:\n            self.violation_error_message = self.default_violation_error_message\n        # RemovedInDjango60Warning.\n        if args:\n            warnings.warn(\n        raise NotImplementedError(\"This method must be implemented by a subclass.\")\n\n    def remove_sql(self, model, schema_editor):\n        raise NotImplementedError(\"This method must be implemented by a subclass.\")\n\n    def validate(self, model, instance, exclude=None, using=DEFAULT_DB_ALIAS):\n        raise NotImplementedError(\"This method must be implemented by a subclass.\")\n\n    def get_violation_error_message(self):\n        return self.violation_error_message % {\"name\": self.name}\n\n    def deconstruct(self):\n        path = \"%s.%s\" % (self.__class__.__module__, self.__class__.__name__)\n        path = path.replace(\"django.db.models.constraints\", \"django.db.models\")\n        kwargs = {\"name\": self.name}\n        if (\n            (\n                \"\"\n                if self.violation_error_message is None\n                or self.violation_error_message == self.default_violation_error_message\n                else \" violation_error_message=%r\" % self.violation_error_message\n            ),\n        )\n\n    def __eq__(self, other):\n        if isinstance(other, CheckConstraint):\n            return (\n            include=include,\n            opclasses=self.opclasses,\n            expressions=expressions,\n        )\n\n    def remove_sql(self, model, schema_editor):\n        condition = self._get_condition_sql(model, schema_editor)\n        include = [\n            model._meta.get_field(field_name).column for field_name in self.include\n        ]\n        expressions = self._get_index_expressions(model, schema_editor)\n        return schema_editor._delete_unique_sql(\n            model,\n            self.name,\n            condition=condition,\n            deferrable=self.deferrable,\n            include=include,\n            opclasses=self.opclasses,\n            expressions=expressions,\n        )\n\n    def __repr__(self):\n        return \"<%s:%s%s%s%s%s%s%s%s>\" % (\n            self.__class__.__qualname__,\n            \"\" if not self.fields else \" fields=%s\" % repr(self.fields),\n            \"\" if not self.expressions else \" expressions=%s\" % repr(self.expressions),\n            \" name=%s\" % repr(self.name),\n            \"\" if self.condition is None else \" condition=%s\" % self.condition,\n            \"\" if self.deferrable is None else \" deferrable=%r\" % self.deferrable,\n            \"\" if not self.include else \" include=%s\" % repr(self.include),\n            \"\" if not self.opclasses else \" opclasses=%s\" % repr(self.opclasses),\n            (\n                \"\"\n                if self.violation_error_message is None\n                or self.violation_error_message == self.default_violation_error_message\n                else \" violation_error_message=%r\" % self.violation_error_message\n            ),\n        )\n\n    def __eq__(self, other):\n        if isinstance(other, UniqueConstraint):\n</output>"
+    },
+    {
+      "role": "assistant",
+      "content": "THOUGHT: The `read_file` output is still not ideal. The `sed` commands for `deconstruct` seem to have messed up the `if` condition. I need to fix the `deconstruct` method.\n\nLet's try to fix the `deconstruct` method. I will first revert the changes to `deconstruct` and then reapply them carefully.\n\nFirst, I'll try to revert the `deconstruct` method to its original state. I'll use `git diff` to see the changes and then `git checkout` to revert.\n\n```bash\ngit diff django/db/models/constraints.py\n```",
+      "extra": {
+        "response": {
+          "id": "l8oKaZ-hHO7pjMcPo7OfkAo",
+          "created": 1762314902,
+          "model": "gemini-2.5-flash",
+          "object": "chat.completion",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "finish_reason": "stop",
+              "index": 0,
+              "message": {
+                "content": "THOUGHT: The `read_file` output is still not ideal. The `sed` commands for `deconstruct` seem to have messed up the `if` condition. I need to fix the `deconstruct` method.\n\nLet's try to fix the `deconstruct` method. I will first revert the changes to `deconstruct` and then reapply them carefully.\n\nFirst, I'll try to revert the `deconstruct` method to its original state. I'll use `git diff` to see the changes and then `git checkout` to revert.\n\n```bash\ngit diff django/db/models/constraints.py\n```",
+                "role": "assistant",
+                "tool_calls": null,
+                "function_call": null,
+                "images": [],
+                "thinking_blocks": []
+              }
+            }
+          ],
+          "usage": {
+            "completion_tokens": 137,
+            "prompt_tokens": 9384,
+            "total_tokens": 9521,
+            "completion_tokens_details": null,
+            "prompt_tokens_details": {
+              "audio_tokens": null,
+              "cached_tokens": 7093,
+              "text_tokens": 2291,
+              "image_tokens": null
+            }
+          },
+          "vertex_ai_grounding_metadata": [],
+          "vertex_ai_url_context_metadata": [],
+          "vertex_ai_safety_results": [],
+          "vertex_ai_citation_metadata": []
+        }
+      }
+    },
+    {
+      "role": "user",
+      "content": "<returncode>0</returncode>\n<output>\ndiff --git a/django/db/models/constraints.py b/django/db/models/constraints.py\nindex 075ecee1be..b054474ee8 100644\n--- a/django/db/models/constraints.py\n+++ b/django/db/models/constraints.py\n@@ -19,10 +19,12 @@ __all__ = [\"BaseConstraint\", \"CheckConstraint\", \"Deferrable\", \"UniqueConstraint\"\n class BaseConstraint:\n     default_violation_error_message = _(\"Constraint \u201c%(name)s\u201d is violated.\")\n     violation_error_message = None\n+    default_violation_error_code = \"constraint_violation\"\n+    violation_error_code = None\n \n     # RemovedInDjango60Warning: When the deprecation ends, replace with:\n     # def __init__(self, *, name, violation_error_message=None):\n-    def __init__(self, *args, name=None, violation_error_message=None):\n+    def __init__(self, *args, name=None, violation_error_message=None, violation_error_code=None):\n         # RemovedInDjango60Warning.\n         if name is None and not args:\n             raise TypeError(\n@@ -30,6 +32,10 @@ class BaseConstraint:\n                 f\"argument: 'name'\"\n             )\n         self.name = name\n+        if violation_error_code is not None:\n+            self.violation_error_code = violation_error_code\n+        else:\n+            self.violation_error_code = self.default_violation_error_code\n         if violation_error_message is not None:\n             self.violation_error_message = violation_error_message\n         else:\n@@ -42,9 +48,11 @@ class BaseConstraint:\n                 RemovedInDjango60Warning,\n                 stacklevel=2,\n             )\n-            for arg, attr in zip(args, [\"name\", \"violation_error_message\"]):\n+            for arg, attr in zip(args, [\"name\", \"violation_error_message\", \"violation_error_code\"]):\n                 if arg:\n                     setattr(self, attr, arg)\n+                if attr == \"violation_error_message\":\n+                    attr = \"violation_error_code\"\n \n     @property\n     def contains_expressions(self):\n@@ -71,9 +79,17 @@ class BaseConstraint:\n         kwargs = {\"name\": self.name}\n         if (\n             self.violation_error_message is not None\n+            and self.violation_error_code is not None\n+            and self.violation_error_code != self.default_violation_error_code\n+        ):\n             and self.violation_error_message != self.default_violation_error_message\n         ):\n             kwargs[\"violation_error_message\"] = self.violation_error_message\n+        if (\n+            self.violation_error_code is not None\n+            and self.violation_error_code != self.default_violation_error_code\n+        ):\n+            kwargs[\"violation_error_code\"] = self.violation_error_code\n         return (path, (), kwargs)\n \n     def clone(self):\n@@ -112,7 +128,7 @@ class CheckConstraint(BaseConstraint):\n         against = instance._get_field_value_map(meta=model._meta, exclude=exclude)\n         try:\n             if not Q(self.check).check(against, using=using):\n-                raise ValidationError(self.get_violation_error_message())\n+                raise ValidationError(self.get_violation_error_message(), code=self.violation_error_code)\n         except FieldError:\n             pass\n \n@@ -385,7 +401,7 @@ class UniqueConstraint(BaseConstraint):\n         if not self.condition:\n             if queryset.exists():\n                 if self.expressions:\n-                    raise ValidationError(self.get_violation_error_message())\n+                    raise ValidationError(self.get_violation_error_message(), code=self.violation_error_code)\n                 # When fields are defined, use the unique_error_message() for\n                 # backward compatibility.\n                 for model, constraints in instance.get_constraints():\n@@ -400,6 +416,6 @@ class UniqueConstraint(BaseConstraint):\n                 if (self.condition & Exists(queryset.filter(self.condition))).check(\n                     against, using=using\n                 ):\n-                    raise ValidationError(self.get_violation_error_message())\n+                    raise ValidationError(self.get_violation_error_message(), code=self.violation_error_code)\n             except FieldError:\n                 pass\n</output>"
+    },
+    {
+      "role": "assistant",
+      "content": "THOUGHT: Okay, the `git diff` shows the changes clearly. The `deconstruct` method has an issue where the `if` condition for `violation_error_message` was incorrectly modified. It should be two separate `if` blocks.\n\nI will revert the `django/db/models/constraints.py` file to its original state and then reapply the changes more carefully.\n\n```bash\ngit checkout django/db/models/constraints.py\n```",
+      "extra": {
+        "response": {
+          "id": "mMoKafTyM6HTjMcPqtz44A0",
+          "created": 1762314903,
+          "model": "gemini-2.5-flash",
+          "object": "chat.completion",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "finish_reason": "stop",
+              "index": 0,
+              "message": {
+                "content": "THOUGHT: Okay, the `git diff` shows the changes clearly. The `deconstruct` method has an issue where the `if` condition for `violation_error_message` was incorrectly modified. It should be two separate `if` blocks.\n\nI will revert the `django/db/models/constraints.py` file to its original state and then reapply the changes more carefully.\n\n```bash\ngit checkout django/db/models/constraints.py\n```",
+                "role": "assistant",
+                "tool_calls": null,
+                "function_call": null,
+                "images": [],
+                "thinking_blocks": []
+              }
+            }
+          ],
+          "usage": {
+            "completion_tokens": 100,
+            "prompt_tokens": 10692,
+            "total_tokens": 10792,
+            "completion_tokens_details": null,
+            "prompt_tokens_details": {
+              "audio_tokens": null,
+              "cached_tokens": 9124,
+              "text_tokens": 1568,
+              "image_tokens": null
+            }
+          },
+          "vertex_ai_grounding_metadata": [],
+          "vertex_ai_url_context_metadata": [],
+          "vertex_ai_safety_results": [],
+          "vertex_ai_citation_metadata": []
+        }
+      }
+    },
+    {
+      "role": "user",
+      "content": "<returncode>0</returncode>\n<output>\nUpdated 1 path from the index\n</output>"
+    },
+    {
+      "role": "assistant",
+      "content": "THOUGHT: The file `django/db/models/constraints.py` has been reverted. Now I will reapply the changes step-by-step, being more careful with the `deconstruct` method.\n\n**Step 1: Add `default_violation_error_code` and `violation_error_code` attributes.**\n\n```bash\nsed -i '/violation_error_message = None/a \\    default_violation_error_code = \"constraint_violation\"\\n    violation_error_code = None' django/db/models/constraints.py\n```",
+      "extra": {
+        "response": {
+          "id": "msoKaZfFDpXRjMcP-eiRsQE",
+          "created": 1762314905,
+          "model": "gemini-2.5-flash",
+          "object": "chat.completion",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "finish_reason": "stop",
+              "index": 0,
+              "message": {
+                "content": "THOUGHT: The file `django/db/models/constraints.py` has been reverted. Now I will reapply the changes step-by-step, being more careful with the `deconstruct` method.\n\n**Step 1: Add `default_violation_error_code` and `violation_error_code` attributes.**\n\n```bash\nsed -i '/violation_error_message = None/a \\    default_violation_error_code = \"constraint_violation\"\\n    violation_error_code = None' django/db/models/constraints.py\n```",
+                "role": "assistant",
+                "tool_calls": null,
+                "function_call": null,
+                "images": [],
+                "thinking_blocks": []
+              }
+            }
+          ],
+          "usage": {
+            "completion_tokens": 129,
+            "prompt_tokens": 10819,
+            "total_tokens": 10948,
+            "completion_tokens_details": null,
+            "prompt_tokens_details": {
+              "audio_tokens": null,
+              "cached_tokens": 10132,
+              "text_tokens": 687,
+              "image_tokens": null
+            }
+          },
+          "vertex_ai_grounding_metadata": [],
+          "vertex_ai_url_context_metadata": [],
+          "vertex_ai_safety_results": [],
+          "vertex_ai_citation_metadata": []
+        }
+      }
+    },
+    {
+      "role": "user",
+      "content": "<returncode>0</returncode>\n<output>\n</output>"
+    },
+    {
+      "role": "assistant",
+      "content": "THOUGHT: **Step 2: Modify `BaseConstraint.__init__` signature and body.**\n\n```bash\nsed -i 's/def __init__(self, \\*args, name=None, violation_error_message=None):/def __init__(self, \\*args, name=None, violation_error_message=None, violation_error_code=None):/' django/db/models/constraints.py && \\\nsed -i '/self.name = name/a \\        if violation_error_code is not None:\\n            self.violation_error_code = violation_error_code\\n        else:\\n            self.violation_error_code = self.default_violation_error_code' django/db/models/constraints.py && \\\nsed -i 's/for arg, attr in zip(args, \\[\"name\", \"violation_error_message\"\\]):/for arg, attr in zip(args, \\[\"name\", \"violation_error_message\", \"violation_error_code\"\\]):/' django/db/models/constraints.py\n```",
+      "extra": {
+        "response": {
+          "id": "m8oKad6GOZPXjMcPr6WzkAk",
+          "created": 1762314906,
+          "model": "gemini-2.5-flash",
+          "object": "chat.completion",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "finish_reason": "stop",
+              "index": 0,
+              "message": {
+                "content": "THOUGHT: **Step 2: Modify `BaseConstraint.__init__` signature and body.**\n\n```bash\nsed -i 's/def __init__(self, \\*args, name=None, violation_error_message=None):/def __init__(self, \\*args, name=None, violation_error_message=None, violation_error_code=None):/' django/db/models/constraints.py && \\\nsed -i '/self.name = name/a \\        if violation_error_code is not None:\\n            self.violation_error_code = violation_error_code\\n        else:\\n            self.violation_error_code = self.default_violation_error_code' django/db/models/constraints.py && \\\nsed -i 's/for arg, attr in zip(args, \\[\"name\", \"violation_error_message\"\\]):/for arg, attr in zip(args, \\[\"name\", \"violation_error_message\", \"violation_error_code\"\\]):/' django/db/models/constraints.py\n```",
+                "role": "assistant",
+                "tool_calls": null,
+                "function_call": null,
+                "images": [],
+                "thinking_blocks": []
+              }
+            }
+          ],
+          "usage": {
+            "completion_tokens": 245,
+            "prompt_tokens": 10967,
+            "total_tokens": 11212,
+            "completion_tokens_details": null,
+            "prompt_tokens_details": {
+              "audio_tokens": null,
+              "cached_tokens": 10126,
+              "text_tokens": 841,
+              "image_tokens": null
+            }
+          },
+          "vertex_ai_grounding_metadata": [],
+          "vertex_ai_url_context_metadata": [],
+          "vertex_ai_safety_results": [],
+          "vertex_ai_citation_metadata": []
+        }
+      }
+    },
+    {
+      "role": "user",
+      "content": "<returncode>0</returncode>\n<output>\n</output>"
+    },
+    {
+      "role": "assistant",
+      "content": "THOUGHT: **Step 3: Modify `CheckConstraint.validate` to pass `code` to `ValidationError`.**\n\n```bash\nsed -i 's/raise ValidationError(self.get_violation_error_message())/raise ValidationError(self.get_violation_error_message(), code=self.violation_error_code)/' django/db/models/constraints.py\n```",
+      "extra": {
+        "response": {
+          "id": "ncoKaf-6A4WI-sAPtIeZyQE",
+          "created": 1762314908,
+          "model": "gemini-2.5-flash",
+          "object": "chat.completion",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "finish_reason": "stop",
+              "index": 0,
+              "message": {
+                "content": "THOUGHT: **Step 3: Modify `CheckConstraint.validate` to pass `code` to `ValidationError`.**\n\n```bash\nsed -i 's/raise ValidationError(self.get_violation_error_message())/raise ValidationError(self.get_violation_error_message(), code=self.violation_error_code)/' django/db/models/constraints.py\n```",
+                "role": "assistant",
+                "tool_calls": null,
+                "function_call": null,
+                "images": [],
+                "thinking_blocks": []
+              }
+            }
+          ],
+          "usage": {
+            "completion_tokens": 87,
+            "prompt_tokens": 11231,
+            "total_tokens": 11318,
+            "completion_tokens_details": null,
+            "prompt_tokens_details": {
+              "audio_tokens": null,
+              "cached_tokens": 10121,
+              "text_tokens": 1110,
+              "image_tokens": null
+            }
+          },
+          "vertex_ai_grounding_metadata": [],
+          "vertex_ai_url_context_metadata": [],
+          "vertex_ai_safety_results": [],
+          "vertex_ai_citation_metadata": []
+        }
+      }
+    },
+    {
+      "role": "user",
+      "content": "<returncode>0</returncode>\n<output>\n</output>"
+    },
+    {
+      "role": "assistant",
+      "content": "THOUGHT: **Step 4: Modify `UniqueConstraint.validate` to pass `code` to `ValidationError` in the relevant places.**\n\n```bash\nsed -i 's/raise ValidationError(self.get_violation_error_message())/raise ValidationError(self.get_violation_error_message(), code=self.violation_error_code)/g' django/db/models/constraints.py\n```",
+      "extra": {
+        "response": {
+          "id": "nsoKaeb5ENHSjMcP-M684A4",
+          "created": 1762314909,
+          "model": "gemini-2.5-flash",
+          "object": "chat.completion",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "finish_reason": "stop",
+              "index": 0,
+              "message": {
+                "content": "THOUGHT: **Step 4: Modify `UniqueConstraint.validate` to pass `code` to `ValidationError` in the relevant places.**\n\n```bash\nsed -i 's/raise ValidationError(self.get_violation_error_message())/raise ValidationError(self.get_violation_error_message(), code=self.violation_error_code)/g' django/db/models/constraints.py\n```",
+                "role": "assistant",
+                "tool_calls": null,
+                "function_call": null,
+                "images": [],
+                "thinking_blocks": []
+              }
+            }
+          ],
+          "usage": {
+            "completion_tokens": 92,
+            "prompt_tokens": 11337,
+            "total_tokens": 11429,
+            "completion_tokens_details": null,
+            "prompt_tokens_details": {
+              "audio_tokens": null,
+              "cached_tokens": 11127,
+              "text_tokens": 210,
+              "image_tokens": null
+            }
+          },
+          "vertex_ai_grounding_metadata": [],
+          "vertex_ai_url_context_metadata": [],
+          "vertex_ai_safety_results": [],
+          "vertex_ai_citation_metadata": []
+        }
+      }
+    },
+    {
+      "role": "user",
+      "content": "<returncode>0</returncode>\n<output>\n</output>"
+    },
+    {
+      "role": "assistant",
+      "content": "THOUGHT: **Step 5: Update `BaseConstraint.deconstruct` to include `violation_error_code`.**\n\nThis time, I will add a *separate* `if` block for `violation_error_code`.\n\n```bash\nsed -i '/kwargs\\[\"violation_error_message\"\\] = self.violation_error_message/a \\        if (\\n            self.violation_error_code is not None\\n            and self.violation_error_code != self.default_violation_error_code\\n        ):\\n            kwargs[\"violation_error_code\"] = self.violation_error_code' django/db/models/constraints.py\n```",
+      "extra": {
+        "response": {
+          "id": "n8oKadjrLbfrjMcPpavs0Ak",
+          "created": 1762314910,
+          "model": "gemini-2.5-flash",
+          "object": "chat.completion",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "finish_reason": "stop",
+              "index": 0,
+              "message": {
+                "content": "THOUGHT: **Step 5: Update `BaseConstraint.deconstruct` to include `violation_error_code`.**\n\nThis time, I will add a *separate* `if` block for `violation_error_code`.\n\n```bash\nsed -i '/kwargs\\[\"violation_error_message\"\\] = self.violation_error_message/a \\        if (\\n            self.violation_error_code is not None\\n            and self.violation_error_code != self.default_violation_error_code\\n        ):\\n            kwargs[\"violation_error_code\"] = self.violation_error_code' django/db/models/constraints.py\n```",
+                "role": "assistant",
+                "tool_calls": null,
+                "function_call": null,
+                "images": [],
+                "thinking_blocks": []
+              }
+            }
+          ],
+          "usage": {
+            "completion_tokens": 157,
+            "prompt_tokens": 11448,
+            "total_tokens": 11605,
+            "completion_tokens_details": null,
+            "prompt_tokens_details": {
+              "audio_tokens": null,
+              "cached_tokens": 11121,
+              "text_tokens": 327,
+              "image_tokens": null
+            }
+          },
+          "vertex_ai_grounding_metadata": [],
+          "vertex_ai_url_context_metadata": [],
+          "vertex_ai_safety_results": [],
+          "vertex_ai_citation_metadata": []
+        }
+      }
+    },
+    {
+      "role": "user",
+      "content": "<returncode>0</returncode>\n<output>\n</output>"
+    },
+    {
+      "role": "assistant",
+      "content": "THOUGHT: I have reapplied all the changes. Now I will review the file again to ensure everything is correct, especially the `deconstruct` method.\n\n```tool\n{\"name\": \"read_file\", \"args\": {\"path\": \"django/db/models/constraints.py\", \"ranges\": [\"18-45\", \"65-85\", \"140-150\", \"290-330\"]}}\n```",
+      "extra": {
+        "response": {
+          "id": "ocoKadClBJGXjMcPppSIqAg",
+          "created": 1762314912,
+          "model": "gemini-2.5-flash",
+          "object": "chat.completion",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "finish_reason": "stop",
+              "index": 0,
+              "message": {
+                "content": "THOUGHT: I have reapplied all the changes. Now I will review the file again to ensure everything is correct, especially the `deconstruct` method.\n\n```tool\n{\"name\": \"read_file\", \"args\": {\"path\": \"django/db/models/constraints.py\", \"ranges\": [\"18-45\", \"65-85\", \"140-150\", \"290-330\"]}}\n```",
+                "role": "assistant",
+                "tool_calls": null,
+                "function_call": null,
+                "images": [],
+                "thinking_blocks": []
+              }
+            }
+          ],
+          "usage": {
+            "completion_tokens": 99,
+            "prompt_tokens": 11624,
+            "total_tokens": 11723,
+            "completion_tokens_details": null,
+            "prompt_tokens_details": {
+              "audio_tokens": null,
+              "cached_tokens": 11115,
+              "text_tokens": 509,
+              "image_tokens": null
+            }
+          },
+          "vertex_ai_grounding_metadata": [],
+          "vertex_ai_url_context_metadata": [],
+          "vertex_ai_safety_results": [],
+          "vertex_ai_citation_metadata": []
+        }
+      }
+    },
+    {
+      "role": "user",
+      "content": "<returncode>0</returncode>\n<output>\n\nclass BaseConstraint:\n    default_violation_error_message = _(\"Constraint \u201c%(name)s\u201d is violated.\")\n    violation_error_message = None\n    default_violation_error_code = \"constraint_violation\"\n    violation_error_code = None\n\n    # RemovedInDjango60Warning: When the deprecation ends, replace with:\n    # def __init__(self, *, name, violation_error_message=None):\n    def __init__(self, *args, name=None, violation_error_message=None, violation_error_code=None):\n        # RemovedInDjango60Warning.\n        if name is None and not args:\n            raise TypeError(\n                f\"{self.__class__.__name__}.__init__() missing 1 required keyword-only \"\n                f\"argument: 'name'\"\n            )\n        self.name = name\n        if violation_error_code is not None:\n            self.violation_error_code = violation_error_code\n        else:\n            self.violation_error_code = self.default_violation_error_code\n        if violation_error_message is not None:\n            self.violation_error_message = violation_error_message\n        else:\n            self.violation_error_message = self.default_violation_error_message\n        # RemovedInDjango60Warning.\n        if args:\n            warnings.warn(\n    def remove_sql(self, model, schema_editor):\n        raise NotImplementedError(\"This method must be implemented by a subclass.\")\n\n    def validate(self, model, instance, exclude=None, using=DEFAULT_DB_ALIAS):\n        raise NotImplementedError(\"This method must be implemented by a subclass.\")\n\n    def get_violation_error_message(self):\n        return self.violation_error_message % {\"name\": self.name}\n\n    def deconstruct(self):\n        path = \"%s.%s\" % (self.__class__.__module__, self.__class__.__name__)\n        path = path.replace(\"django.db.models.constraints\", \"django.db.models\")\n        kwargs = {\"name\": self.name}\n        if (\n            self.violation_error_message is not None\n            and self.violation_error_message != self.default_violation_error_message\n        ):\n            kwargs[\"violation_error_message\"] = self.violation_error_message\n        if (\n            self.violation_error_code is not None\n            and self.violation_error_code != self.default_violation_error_code\n            ),\n        )\n\n    def __eq__(self, other):\n        if isinstance(other, CheckConstraint):\n            return (\n                self.name == other.name\n                and self.check == other.check\n                and self.violation_error_message == other.violation_error_message\n            )\n        return super().__eq__(other)\n    def remove_sql(self, model, schema_editor):\n        condition = self._get_condition_sql(model, schema_editor)\n        include = [\n            model._meta.get_field(field_name).column for field_name in self.include\n        ]\n        expressions = self._get_index_expressions(model, schema_editor)\n        return schema_editor._delete_unique_sql(\n            model,\n            self.name,\n            condition=condition,\n            deferrable=self.deferrable,\n            include=include,\n            opclasses=self.opclasses,\n            expressions=expressions,\n        )\n\n    def __repr__(self):\n        return \"<%s:%s%s%s%s%s%s%s%s>\" % (\n            self.__class__.__qualname__,\n            \"\" if not self.fields else \" fields=%s\" % repr(self.fields),\n            \"\" if not self.expressions else \" expressions=%s\" % repr(self.expressions),\n            \" name=%s\" % repr(self.name),\n            \"\" if self.condition is None else \" condition=%s\" % self.condition,\n            \"\" if self.deferrable is None else \" deferrable=%r\" % self.deferrable,\n            \"\" if not self.include else \" include=%s\" % repr(self.include),\n            \"\" if not self.opclasses else \" opclasses=%s\" % repr(self.opclasses),\n            (\n                \"\"\n                if self.violation_error_message is None\n                or self.violation_error_message == self.default_violation_error_message\n                else \" violation_error_message=%r\" % self.violation_error_message\n            ),\n        )\n\n    def __eq__(self, other):\n        if isinstance(other, UniqueConstraint):\n            return (\n                self.name == other.name\n                and self.fields == other.fields\n                and self.condition == other.condition\n                and self.deferrable == other.deferrable\n</output>"
+    },
+    {
+      "role": "assistant",
+      "content": "THOUGHT: The `read_file` output for `BaseConstraint.__init__` and `BaseConstraint.deconstruct` looks correct now. The `validate` methods for `CheckConstraint` and `UniqueConstraint` also seem to be updated correctly.\n\nOne final check: the `__init__` method for `BaseConstraint` has a `RemovedInDjango60Warning` block that iterates through `args`. I added `violation_error_code` to the `zip` list. I should also ensure that if `attr` is `violation_error_code`, it's handled correctly. Currently, it just sets the attribute. This is fine.\n\nThe PR description also mentions: \"Since the documentation recommends to Provide a descriptive error code to the constructor: when raising a ValidationError in \u200bhttps://docs.djangoproject.com/en/4.1/ref/forms/validation/#raising-validationerror , I think it would make sense to provide this possibility for errors raised by constraints.\"\n\nMy changes align with this by allowing a `code` to be passed to `ValidationError`.\n\nI believe the changes are complete and correct.\n\n```bash\necho COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT && git add -A && git diff --cached\n```",
+      "extra": {
+        "response": {
+          "id": "o8oKaaNhsJuMxw-Hk4DAAQ",
+          "created": 1762314913,
+          "model": "gemini-2.5-flash",
+          "object": "chat.completion",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "finish_reason": "stop",
+              "index": 0,
+              "message": {
+                "content": "THOUGHT: The `read_file` output for `BaseConstraint.__init__` and `BaseConstraint.deconstruct` looks correct now. The `validate` methods for `CheckConstraint` and `UniqueConstraint` also seem to be updated correctly.\n\nOne final check: the `__init__` method for `BaseConstraint` has a `RemovedInDjango60Warning` block that iterates through `args`. I added `violation_error_code` to the `zip` list. I should also ensure that if `attr` is `violation_error_code`, it's handled correctly. Currently, it just sets the attribute. This is fine.\n\nThe PR description also mentions: \"Since the documentation recommends to Provide a descriptive error code to the constructor: when raising a ValidationError in \u200bhttps://docs.djangoproject.com/en/4.1/ref/forms/validation/#raising-validationerror , I think it would make sense to provide this possibility for errors raised by constraints.\"\n\nMy changes align with this by allowing a `code` to be passed to `ValidationError`.\n\nI believe the changes are complete and correct.\n\n```bash\necho COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT && git add -A && git diff --cached\n```",
+                "role": "assistant",
+                "tool_calls": null,
+                "function_call": null,
+                "images": [],
+                "thinking_blocks": []
+              }
+            }
+          ],
+          "usage": {
+            "completion_tokens": 266,
+            "prompt_tokens": 12883,
+            "total_tokens": 13149,
+            "completion_tokens_details": null,
+            "prompt_tokens_details": {
+              "audio_tokens": null,
+              "cached_tokens": 11123,
+              "text_tokens": 1760,
+              "image_tokens": null
+            }
+          },
+          "vertex_ai_grounding_metadata": [],
+          "vertex_ai_url_context_metadata": [],
+          "vertex_ai_safety_results": [],
+          "vertex_ai_citation_metadata": []
+        }
+      }
+    },
+    {
+      "role": "user",
+      "content": "diff --git a/django/db/models/constraints.py b/django/db/models/constraints.py\nindex 075ecee1be..6fdacad231 100644\n--- a/django/db/models/constraints.py\n+++ b/django/db/models/constraints.py\n@@ -19,10 +19,12 @@ __all__ = [\"BaseConstraint\", \"CheckConstraint\", \"Deferrable\", \"UniqueConstraint\"\n class BaseConstraint:\n     default_violation_error_message = _(\"Constraint \u201c%(name)s\u201d is violated.\")\n     violation_error_message = None\n+    default_violation_error_code = \"constraint_violation\"\n+    violation_error_code = None\n \n     # RemovedInDjango60Warning: When the deprecation ends, replace with:\n     # def __init__(self, *, name, violation_error_message=None):\n-    def __init__(self, *args, name=None, violation_error_message=None):\n+    def __init__(self, *args, name=None, violation_error_message=None, violation_error_code=None):\n         # RemovedInDjango60Warning.\n         if name is None and not args:\n             raise TypeError(\n@@ -30,6 +32,10 @@ class BaseConstraint:\n                 f\"argument: 'name'\"\n             )\n         self.name = name\n+        if violation_error_code is not None:\n+            self.violation_error_code = violation_error_code\n+        else:\n+            self.violation_error_code = self.default_violation_error_code\n         if violation_error_message is not None:\n             self.violation_error_message = violation_error_message\n         else:\n@@ -42,7 +48,7 @@ class BaseConstraint:\n                 RemovedInDjango60Warning,\n                 stacklevel=2,\n             )\n-            for arg, attr in zip(args, [\"name\", \"violation_error_message\"]):\n+            for arg, attr in zip(args, [\"name\", \"violation_error_message\", \"violation_error_code\"]):\n                 if arg:\n                     setattr(self, attr, arg)\n \n@@ -74,6 +80,11 @@ class BaseConstraint:\n             and self.violation_error_message != self.default_violation_error_message\n         ):\n             kwargs[\"violation_error_message\"] = self.violation_error_message\n+        if (\n+            self.violation_error_code is not None\n+            and self.violation_error_code != self.default_violation_error_code\n+        ):\n+            kwargs[\"violation_error_code\"] = self.violation_error_code\n         return (path, (), kwargs)\n \n     def clone(self):\n@@ -112,7 +123,7 @@ class CheckConstraint(BaseConstraint):\n         against = instance._get_field_value_map(meta=model._meta, exclude=exclude)\n         try:\n             if not Q(self.check).check(against, using=using):\n-                raise ValidationError(self.get_violation_error_message())\n+                raise ValidationError(self.get_violation_error_message(), code=self.violation_error_code)\n         except FieldError:\n             pass\n \n@@ -385,7 +396,7 @@ class UniqueConstraint(BaseConstraint):\n         if not self.condition:\n             if queryset.exists():\n                 if self.expressions:\n-                    raise ValidationError(self.get_violation_error_message())\n+                    raise ValidationError(self.get_violation_error_message(), code=self.violation_error_code)\n                 # When fields are defined, use the unique_error_message() for\n                 # backward compatibility.\n                 for model, constraints in instance.get_constraints():\n@@ -400,6 +411,6 @@ class UniqueConstraint(BaseConstraint):\n                 if (self.condition & Exists(queryset.filter(self.condition))).check(\n                     against, using=using\n                 ):\n-                    raise ValidationError(self.get_violation_error_message())\n+                    raise ValidationError(self.get_violation_error_message(), code=self.violation_error_code)\n             except FieldError:\n                 pass\n"
+    }
+  ],
+  "trajectory_format": "mini-swe-agent-1",
+  "instance_id": "django__django-16560"
+}
